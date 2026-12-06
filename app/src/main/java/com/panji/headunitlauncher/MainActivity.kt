@@ -1,0 +1,201 @@
+package com.panji.headunitlauncher
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.panji.headunitlauncher.data.prefs.DockPosition
+import com.panji.headunitlauncher.ui.HeadunitViewModel
+import com.panji.headunitlauncher.ui.LauncherDestination
+import com.panji.headunitlauncher.ui.components.QuickDock
+import com.panji.headunitlauncher.ui.dashboard.DashboardScreen
+import com.panji.headunitlauncher.ui.drawer.AppDrawerScreen
+import com.panji.headunitlauncher.ui.settings.SettingsScreen
+import com.panji.headunitlauncher.ui.theme.HeadunitLauncherTheme
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: HeadunitViewModel by viewModels {
+        HeadunitViewModel.Factory(application as HeadunitLauncherApp)
+    }
+
+    private val locationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            viewModel.onStart()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        configureImmersiveWindow()
+
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (viewModel.currentDestination.value != LauncherDestination.DASHBOARD) {
+                        viewModel.navigateTo(LauncherDestination.DASHBOARD)
+                    }
+                    // On Home Launcher dashboard, Back is intentionally a no-op
+                }
+            },
+        )
+
+        requestLocationPermissionIfNeeded()
+
+        setContent {
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val destination by viewModel.currentDestination.collectAsStateWithLifecycle()
+
+            LaunchedEffect(Unit) {
+                viewModel.toastEvents.collect { message ->
+                    Toast.makeText(this@MainActivity, message, Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            HeadunitLauncherTheme(
+                themeMode = uiState.preferences.themeMode,
+                accentPreset = uiState.preferences.accentColor,
+            ) {
+                val pinnedApps = remember(uiState.installedApps, uiState.preferences.pinnedPackages) {
+                    val map = uiState.installedApps.associateBy { it.packageName }
+                    uiState.preferences.pinnedPackages.mapNotNull { map[it] }
+                }
+
+                val dockContent: @Composable () -> Unit = {
+                    QuickDock(
+                        position = uiState.preferences.dockPosition,
+                        currentDestination = destination,
+                        dockTopwaySlots = uiState.preferences.dockTopwaySlots,
+                        topwaySlots = uiState.topwaySlots,
+                        pinnedApps = pinnedApps,
+                        onNavigate = viewModel::navigateTo,
+                        onLaunchSlot = viewModel::launchTopwaySlot,
+                        onLaunchApp = { app -> viewModel.launchApp(this@MainActivity, app) },
+                    )
+                }
+
+                val mainBody: @Composable (Modifier) -> Unit = { bodyModifier ->
+                    Box(modifier = bodyModifier) {
+                        when (destination) {
+                            LauncherDestination.DASHBOARD -> DashboardScreen(
+                                uiState = uiState,
+                                onToggleDashboardMode = viewModel::setDashboardMode,
+                                onResetTrip = viewModel::resetTrip,
+                                onMediaPlayPause = viewModel::mediaPlayPause,
+                                onMediaNext = viewModel::mediaNext,
+                                onMediaPrevious = viewModel::mediaPrevious,
+                                onOpenActiveMediaApp = viewModel::openActiveMediaApp,
+                                onOpenNotificationAccess = { viewModel.openNotificationAccessSettings(this@MainActivity) },
+                                onRequestLocationPermission = ::requestLocationPermissionIfNeeded,
+                                onOpenLocationSettings = { viewModel.openLocationSettings(this@MainActivity) },
+                                onLaunchTopwaySlot = viewModel::launchTopwaySlot,
+                            )
+                            LauncherDestination.APP_DRAWER -> AppDrawerScreen(
+                                uiState = uiState,
+                                onLaunchApp = { app -> viewModel.launchApp(this@MainActivity, app) },
+                                onTogglePin = viewModel::togglePinnedPackage,
+                                onToggleHide = viewModel::toggleHiddenPackage,
+                                onMapToTopwaySlot = viewModel::setTopwayOverride,
+                                onOpenAppInfo = { pkg -> viewModel.openAppInfo(this@MainActivity, pkg) },
+                            )
+                            LauncherDestination.SETTINGS -> SettingsScreen(
+                                uiState = uiState,
+                                onSetDashboardMode = viewModel::setDashboardMode,
+                                onSetDockPosition = viewModel::setDockPosition,
+                                onSetSpeedUnit = viewModel::setSpeedUnit,
+                                onSetThemeMode = viewModel::setThemeMode,
+                                onSetAccentColor = viewModel::setAccentColor,
+                                onToggleDockTopwaySlot = viewModel::toggleDockTopwaySlot,
+                                onTogglePinnedPackage = viewModel::togglePinnedPackage,
+                                onSetTopwayOverride = viewModel::setTopwayOverride,
+                                onQueryExportedActivities = viewModel::queryExportedActivities,
+                                onOpenNotificationAccess = { viewModel.openNotificationAccessSettings(this@MainActivity) },
+                                onOpenDefaultHomeSettings = { viewModel.openDefaultHomeSettings(this@MainActivity) },
+                                onOpenLocationSettings = { viewModel.openLocationSettings(this@MainActivity) },
+                            )
+                        }
+                    }
+                }
+
+                when (uiState.preferences.dockPosition) {
+                    DockPosition.LEFT -> {
+                        Row(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+                            dockContent()
+                            mainBody(Modifier.weight(1f).fillMaxSize())
+                        }
+                    }
+                    DockPosition.RIGHT -> {
+                        Row(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+                            mainBody(Modifier.weight(1f).fillMaxSize())
+                            dockContent()
+                        }
+                    }
+                    DockPosition.BOTTOM -> {
+                        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+                            mainBody(Modifier.weight(1f).fillMaxSize())
+                            dockContent()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        viewModel.onStart()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        viewModel.onStop()
+    }
+
+    private fun configureImmersiveWindow() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.show(WindowInsetsCompat.Type.statusBars())
+        controller.hide(WindowInsetsCompat.Type.navigationBars())
+    }
+
+    private fun requestLocationPermissionIfNeeded() {
+        val fineGranted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!fineGranted) {
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                ),
+            )
+        }
+    }
+}

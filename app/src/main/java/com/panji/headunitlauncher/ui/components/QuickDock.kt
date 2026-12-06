@@ -1,0 +1,320 @@
+package com.panji.headunitlauncher.ui.components
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.CastConnected
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
+import com.panji.headunitlauncher.data.apps.AppEntry
+import com.panji.headunitlauncher.data.prefs.DockPosition
+import com.panji.headunitlauncher.data.topway.ResolvedTopwaySlot
+import com.panji.headunitlauncher.data.topway.TopwaySlot
+import com.panji.headunitlauncher.ui.LauncherDestination
+import com.panji.headunitlauncher.ui.theme.HeadunitRadii
+import com.panji.headunitlauncher.ui.theme.LocalHeadunitColors
+
+@Composable
+fun QuickDock(
+    position: DockPosition,
+    currentDestination: LauncherDestination,
+    dockTopwaySlots: List<TopwaySlot>,
+    topwaySlots: Map<TopwaySlot, ResolvedTopwaySlot>,
+    pinnedApps: List<AppEntry>,
+    onNavigate: (LauncherDestination) -> Unit,
+    onLaunchSlot: (TopwaySlot) -> Unit,
+    onLaunchApp: (AppEntry) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalHeadunitColors.current
+    val isVertical = position == DockPosition.LEFT || position == DockPosition.RIGHT
+
+    val containerModifier = if (isVertical) {
+        modifier
+            .width(106.dp)
+            .fillMaxHeight()
+            .background(colors.dockBackground)
+            .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f))
+            .padding(vertical = 12.dp, horizontal = 10.dp)
+    } else {
+        modifier
+            .fillMaxWidth()
+            .height(92.dp)
+            .background(colors.dockBackground)
+            .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f))
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    }
+
+    if (isVertical) {
+        Column(
+            modifier = containerModifier,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            DockActionButton(
+                icon = Icons.Rounded.Home,
+                label = "Home",
+                selected = currentDestination == LauncherDestination.DASHBOARD,
+                onClick = { onNavigate(LauncherDestination.DASHBOARD) },
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 8.dp)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                dockTopwaySlots.forEach { slot ->
+                    val (icon, defaultLabel) = slotIconAndLabel(slot)
+                    val resolved = topwaySlots[slot]
+                    val label = if (resolved?.isOverride == true && !resolved.resolvedAppLabel.isNullOrBlank()) {
+                        resolved.resolvedAppLabel
+                    } else {
+                        defaultLabel
+                    }
+                    DockActionButton(
+                        icon = icon,
+                        label = label,
+                        selected = false,
+                        onClick = { onLaunchSlot(slot) },
+                    )
+                }
+                pinnedApps.forEach { app ->
+                    PinnedAppDockButton(app = app, onClick = { onLaunchApp(app) })
+                }
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                DockActionButton(
+                    icon = Icons.Rounded.Apps,
+                    label = "Apps",
+                    selected = currentDestination == LauncherDestination.APP_DRAWER,
+                    onClick = { onNavigate(LauncherDestination.APP_DRAWER) },
+                )
+                DockActionButton(
+                    icon = Icons.Rounded.Settings,
+                    label = "Set",
+                    selected = currentDestination == LauncherDestination.SETTINGS,
+                    onClick = { onNavigate(LauncherDestination.SETTINGS) },
+                )
+            }
+        }
+    } else {
+        Row(
+            modifier = containerModifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            DockActionButton(
+                icon = Icons.Rounded.Home,
+                label = "Home",
+                selected = currentDestination == LauncherDestination.DASHBOARD,
+                onClick = { onNavigate(LauncherDestination.DASHBOARD) },
+            )
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 10.dp)
+                    .horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                dockTopwaySlots.forEach { slot ->
+                    val (icon, defaultLabel) = slotIconAndLabel(slot)
+                    val resolved = topwaySlots[slot]
+                    val label = if (resolved?.isOverride == true && !resolved.resolvedAppLabel.isNullOrBlank()) {
+                        resolved.resolvedAppLabel
+                    } else {
+                        defaultLabel
+                    }
+                    DockActionButton(
+                        icon = icon,
+                        label = label,
+                        selected = false,
+                        onClick = { onLaunchSlot(slot) },
+                    )
+                }
+                pinnedApps.forEach { app ->
+                    PinnedAppDockButton(app = app, onClick = { onLaunchApp(app) })
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                DockActionButton(
+                    icon = Icons.Rounded.Apps,
+                    label = "Apps",
+                    selected = currentDestination == LauncherDestination.APP_DRAWER,
+                    onClick = { onNavigate(LauncherDestination.APP_DRAWER) },
+                )
+                DockActionButton(
+                    icon = Icons.Rounded.Settings,
+                    label = "Set",
+                    selected = currentDestination == LauncherDestination.SETTINGS,
+                    onClick = { onNavigate(LauncherDestination.SETTINGS) },
+                )
+            }
+        }
+    }
+}
+
+private fun slotIconAndLabel(slot: TopwaySlot): Pair<ImageVector, String> = when (slot) {
+    TopwaySlot.NAVIGATION -> Icons.Rounded.Navigation to "Nav"
+    TopwaySlot.RADIO -> Icons.Rounded.Radio to "Radio"
+    TopwaySlot.BLUETOOTH -> Icons.Rounded.Bluetooth to "BT"
+    TopwaySlot.DSP_EQ -> Icons.Rounded.Equalizer to "DSP"
+    TopwaySlot.ZLINK_CARPLAY -> Icons.Rounded.CastConnected to "ZLink"
+    TopwaySlot.CAMERA_360 -> Icons.Rounded.CameraAlt to "Kamera"
+}
+
+@Composable
+private fun DockActionButton(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = LocalHeadunitColors.current
+    val shape = RoundedCornerShape(HeadunitRadii.medium)
+    val bg = if (selected) colors.accentSoft else colors.cardSurface
+    val borderColor = if (selected) colors.accent.copy(alpha = 0.65f) else colors.cardBorder.copy(alpha = 0.45f)
+    val tint = if (selected) colors.accent else colors.primaryText
+
+    Column(
+        modifier = Modifier
+            .size(78.dp)
+            .clip(shape)
+            .background(bg)
+            .border(0.75.dp, borderColor, shape)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(30.dp),
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = label,
+            color = tint,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun PinnedAppDockButton(
+    app: AppEntry,
+    onClick: () -> Unit,
+) {
+    val colors = LocalHeadunitColors.current
+    val shape = RoundedCornerShape(HeadunitRadii.medium)
+    val bitmap = remember(app.packageName) {
+        app.icon?.let { runCatching { it.toBitmap(96, 96).asImageBitmap() }.getOrNull() }
+    }
+    val monotonePaletteFilter = remember(colors.accent) {
+        val matrix = ColorMatrix().apply { setToSaturation(0f) }
+        val tint = ColorMatrix().apply {
+            setToScale(
+                colors.accent.red.coerceAtLeast(0.15f),
+                colors.accent.green.coerceAtLeast(0.15f),
+                colors.accent.blue.coerceAtLeast(0.15f),
+                1f,
+            )
+        }
+        matrix.timesAssign(tint)
+        ColorFilter.colorMatrix(matrix)
+    }
+
+    Column(
+        modifier = Modifier
+            .size(78.dp)
+            .clip(shape)
+            .background(colors.cardSurface)
+            .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f), shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = app.label,
+                colorFilter = monotonePaletteFilter,
+                modifier = Modifier.size(30.dp),
+            )
+        } else {
+            Text(
+                text = app.label.take(2).uppercase(),
+                color = colors.primaryText,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = app.label,
+            color = colors.primaryText,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

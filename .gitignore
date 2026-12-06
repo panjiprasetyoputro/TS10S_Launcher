@@ -1,0 +1,23 @@
+# Gradle & Build outputs
+.gradle/
+.kotlin/
+build/
+app/build/
+*/build/
+captures/
+
+# Local environment & IDE
+local.properties
+.idea/
+*.iml
+*.hprof
+.cxx/
+
+# APK / AAB artifacts
+*.apk
+*.ap_
+*.aab
+
+# macOS / OS
+.DS_Store
+Thumbs.db

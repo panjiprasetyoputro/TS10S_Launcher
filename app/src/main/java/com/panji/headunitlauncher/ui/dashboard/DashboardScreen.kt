@@ -1,0 +1,1176 @@
+package com.panji.headunitlauncher.ui.dashboard
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.CastConnected
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.GpsFixed
+import androidx.compose.material.icons.rounded.GpsOff
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.automirrored.rounded.ViewQuilt
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.panji.headunitlauncher.R
+import com.panji.headunitlauncher.data.media.MediaUiState
+import com.panji.headunitlauncher.data.navigation.NavigationUiState
+import com.panji.headunitlauncher.data.prefs.DashboardMode
+import com.panji.headunitlauncher.data.prefs.SpeedUnit
+import com.panji.headunitlauncher.data.telemetry.GpsStatus
+import com.panji.headunitlauncher.data.telemetry.GpsTelemetryRepository
+import com.panji.headunitlauncher.data.telemetry.TelemetryState
+import com.panji.headunitlauncher.data.topway.ResolvedTopwaySlot
+import com.panji.headunitlauncher.data.topway.TopwaySlot
+import com.panji.headunitlauncher.ui.HeadunitUiState
+import com.panji.headunitlauncher.ui.theme.HeadunitRadii
+import com.panji.headunitlauncher.ui.theme.LocalHeadunitColors
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun DashboardScreen(
+    uiState: HeadunitUiState,
+    onToggleDashboardMode: (DashboardMode) -> Unit,
+    onResetTrip: () -> Unit,
+    onMediaPlayPause: () -> Unit,
+    onMediaNext: () -> Unit,
+    onMediaPrevious: () -> Unit,
+    onOpenActiveMediaApp: () -> Unit,
+    onOpenNotificationAccess: () -> Unit,
+    onRequestLocationPermission: () -> Unit,
+    onOpenLocationSettings: () -> Unit,
+    onLaunchTopwaySlot: (TopwaySlot) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalHeadunitColors.current
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowMillis = System.currentTimeMillis()
+            delay(1000L)
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        StatusHeaderBar(
+            nowMillis = nowMillis,
+            telemetry = uiState.telemetry,
+            dashboardMode = uiState.preferences.dashboardMode,
+            onToggleMode = {
+                val next = if (uiState.preferences.dashboardMode == DashboardMode.ENTHUSIAST) {
+                    DashboardMode.MINIMALIST
+                } else {
+                    DashboardMode.ENTHUSIAST
+                }
+                onToggleDashboardMode(next)
+            },
+            onRequestLocationPermission = onRequestLocationPermission,
+            onOpenLocationSettings = onOpenLocationSettings,
+        )
+
+        AnimatedContent(
+            targetState = uiState.preferences.dashboardMode,
+            label = "DashboardModeTransition",
+            modifier = Modifier.weight(1f),
+        ) { mode ->
+            when (mode) {
+                DashboardMode.ENTHUSIAST -> {
+                    EnthusiastDashboardContent(
+                        uiState = uiState,
+                        onResetTrip = onResetTrip,
+                        onMediaPlayPause = onMediaPlayPause,
+                        onMediaNext = onMediaNext,
+                        onMediaPrevious = onMediaPrevious,
+                        onOpenActiveMediaApp = onOpenActiveMediaApp,
+                        onOpenNotificationAccess = onOpenNotificationAccess,
+                        onLaunchTopwaySlot = onLaunchTopwaySlot,
+                    )
+                }
+                DashboardMode.MINIMALIST -> {
+                    MinimalistDashboardContent(
+                        uiState = uiState,
+                        onMediaPlayPause = onMediaPlayPause,
+                        onMediaNext = onMediaNext,
+                        onMediaPrevious = onMediaPrevious,
+                        onOpenActiveMediaApp = onOpenActiveMediaApp,
+                        onOpenNotificationAccess = onOpenNotificationAccess,
+                        onLaunchNav = { onLaunchTopwaySlot(TopwaySlot.NAVIGATION) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusHeaderBar(
+    nowMillis: Long,
+    telemetry: TelemetryState,
+    dashboardMode: DashboardMode,
+    onToggleMode: () -> Unit,
+    onRequestLocationPermission: () -> Unit,
+    onOpenLocationSettings: () -> Unit,
+) {
+    val colors = LocalHeadunitColors.current
+    val context = LocalContext.current
+    val timeText = remember(nowMillis / 1000L) {
+        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nowMillis))
+    }
+    val dateText = remember(nowMillis / 60000L) {
+        SimpleDateFormat("EEE, dd MMM yyyy", Locale("id", "ID")).format(Date(nowMillis))
+    }
+    val hasLocPerm = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.ACCESS_FINE_LOCATION,
+    ) == PackageManager.PERMISSION_GRANTED
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.cardSurface)
+            .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.accentSoft)
+                    .border(0.75.dp, colors.accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_suzuki_emblem),
+                    contentDescription = "Suzuki",
+                    tint = colors.primaryText,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = "ERTIGA",
+                    color = colors.primaryText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp,
+                )
+            }
+            Text(
+                text = timeText,
+                color = colors.primaryText,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = dateText,
+                color = colors.secondaryText,
+                fontSize = 14.sp,
+            )
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val (gpsIcon, gpsText, gpsColor) = when {
+                !hasLocPerm || telemetry.gpsStatus == GpsStatus.PERMISSION_DENIED ->
+                    Triple(Icons.Rounded.GpsOff, "Izinkan GPS", colors.warning)
+                telemetry.gpsStatus == GpsStatus.DISABLED ->
+                    Triple(Icons.Rounded.GpsOff, "GPS Off", colors.danger)
+                telemetry.gpsStatus == GpsStatus.LOCKED ->
+                    Triple(Icons.Rounded.GpsFixed, "GPS Locked", colors.success)
+                else ->
+                    Triple(Icons.Rounded.GpsFixed, "Mencari GPS", colors.secondaryText)
+            }
+
+            val gpsClickable = !hasLocPerm ||
+                telemetry.gpsStatus == GpsStatus.PERMISSION_DENIED ||
+                telemetry.gpsStatus == GpsStatus.DISABLED
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(HeadunitRadii.small))
+                    .background(gpsColor.copy(alpha = 0.14f))
+                    .clickable(enabled = gpsClickable, role = Role.Button) {
+                        if (!hasLocPerm || telemetry.gpsStatus == GpsStatus.PERMISSION_DENIED) {
+                            onRequestLocationPermission()
+                        } else {
+                            onOpenLocationSettings()
+                        }
+                    }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(gpsIcon, contentDescription = gpsText, tint = gpsColor, modifier = Modifier.size(16.dp))
+                Text(text = gpsText, color = gpsColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(HeadunitRadii.small))
+                    .background(colors.accentSoft)
+                    .border(0.75.dp, colors.accent.copy(alpha = 0.4f), RoundedCornerShape(HeadunitRadii.small))
+                    .clickable(role = Role.Button, onClick = onToggleMode)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.ViewQuilt, contentDescription = "Mode", tint = colors.accent, modifier = Modifier.size(16.dp))
+                Text(
+                    text = if (dashboardMode == DashboardMode.ENTHUSIAST) "Enthusiast" else "Minimalist",
+                    color = colors.accent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EnthusiastDashboardContent(
+    uiState: HeadunitUiState,
+    onResetTrip: () -> Unit,
+    onMediaPlayPause: () -> Unit,
+    onMediaNext: () -> Unit,
+    onMediaPrevious: () -> Unit,
+    onOpenActiveMediaApp: () -> Unit,
+    onOpenNotificationAccess: () -> Unit,
+    onLaunchTopwaySlot: (TopwaySlot) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxSize(),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        // Left Hero Panel (52%): Switches automatically between Speedometer and Active Google Maps Nav
+        AnimatedContent(
+            targetState = uiState.navigation.isNavigating,
+            label = "EnthusiastNavSwitch",
+            modifier = Modifier
+                .weight(0.52f)
+                .fillMaxHeight(),
+        ) { isNavigating ->
+            if (isNavigating) {
+                ActiveNavigationPanel(
+                    navigation = uiState.navigation,
+                    telemetry = uiState.telemetry,
+                    speedUnit = uiState.preferences.speedUnit,
+                    onOpenMaps = { onLaunchTopwaySlot(TopwaySlot.NAVIGATION) },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                SpeedometerCockpitCard(
+                    telemetry = uiState.telemetry,
+                    speedUnit = uiState.preferences.speedUnit,
+                    onResetTrip = onResetTrip,
+                    onLaunchNav = { onLaunchTopwaySlot(TopwaySlot.NAVIGATION) },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        // Right Stack (48%): Media Controller + Topway Hardware Hub
+        Column(
+            modifier = Modifier
+                .weight(0.48f)
+                .fillMaxHeight(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            UniversalMediaCard(
+                media = uiState.media,
+                onPlayPause = onMediaPlayPause,
+                onNext = onMediaNext,
+                onPrevious = onMediaPrevious,
+                onOpenApp = onOpenActiveMediaApp,
+                onEnableNotificationAccess = onOpenNotificationAccess,
+                modifier = Modifier
+                    .weight(0.50f)
+                    .fillMaxWidth(),
+            )
+
+            TopwayQuickHubCard(
+                slots = uiState.topwaySlots,
+                onLaunchSlot = onLaunchTopwaySlot,
+                modifier = Modifier
+                    .weight(0.50f)
+                    .fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MinimalistDashboardContent(
+    uiState: HeadunitUiState,
+    onMediaPlayPause: () -> Unit,
+    onMediaNext: () -> Unit,
+    onMediaPrevious: () -> Unit,
+    onOpenActiveMediaApp: () -> Unit,
+    onOpenNotificationAccess: () -> Unit,
+    onLaunchNav: () -> Unit,
+) {
+    val colors = LocalHeadunitColors.current
+    val useMiles = uiState.preferences.speedUnit == SpeedUnit.MPH
+    val speed = GpsTelemetryRepository.convertSpeed(uiState.telemetry.speedKmh, useMiles)
+
+    Row(
+        modifier = Modifier.fillMaxSize(),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        AnimatedContent(
+            targetState = uiState.navigation.isNavigating,
+            label = "MinimalistNavSwitch",
+            modifier = Modifier
+                .weight(0.52f)
+                .fillMaxHeight(),
+        ) { isNavigating ->
+            if (isNavigating) {
+                ActiveNavigationPanel(
+                    navigation = uiState.navigation,
+                    telemetry = uiState.telemetry,
+                    speedUnit = uiState.preferences.speedUnit,
+                    onOpenMaps = onLaunchNav,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(HeadunitRadii.large))
+                        .background(colors.cardSurface)
+                        .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f), RoundedCornerShape(HeadunitRadii.large)),
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ertiga_2024_white),
+                        contentDescription = "Suzuki Ertiga 2024 Putih",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .width(340.dp)
+                            .height(210.dp)
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 12.dp, bottom = 18.dp)
+                            .clip(RoundedCornerShape(HeadunitRadii.medium))
+                            .alpha(if (colors.isDark) 0.92f else 0.20f),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    0.0f to colors.cardSurface,
+                                    0.48f to colors.cardSurface.copy(alpha = 0.85f),
+                                    1.0f to Color.Transparent,
+                                ),
+                            ),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(28.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(HeadunitRadii.small))
+                                .background(colors.background.copy(alpha = 0.55f))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Explore,
+                                contentDescription = "Kompas",
+                                tint = colors.accent,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "${uiState.telemetry.compassCardinal}  ${uiState.telemetry.bearingDegrees.toInt()}°",
+                                color = colors.primaryText,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = speed.toString(),
+                                color = colors.primaryText,
+                                fontSize = 112.sp,
+                                fontWeight = FontWeight.Bold,
+                                lineHeight = 112.sp,
+                            )
+                            Text(
+                                text = "${uiState.preferences.speedUnit.label}  •  ${uiState.telemetry.compassCardinal}",
+                                color = colors.accent,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Text(
+                            text = "Trip ${GpsTelemetryRepository.formatTripDistance(uiState.telemetry.tripDistanceMeters, useMiles)}  •  ${GpsTelemetryRepository.formatDuration(uiState.telemetry.tripDurationSeconds)}",
+                            color = colors.secondaryText,
+                            fontSize = 16.sp,
+                        )
+                    }
+                }
+            }
+        }
+
+        UniversalMediaCard(
+            media = uiState.media,
+            onPlayPause = onMediaPlayPause,
+            onNext = onMediaNext,
+            onPrevious = onMediaPrevious,
+            onOpenApp = onOpenActiveMediaApp,
+            onEnableNotificationAccess = onOpenNotificationAccess,
+            modifier = Modifier
+                .weight(0.48f)
+                .fillMaxHeight(),
+        )
+    }
+}
+
+@Composable
+private fun ActiveNavigationPanel(
+    navigation: NavigationUiState,
+    telemetry: TelemetryState,
+    speedUnit: SpeedUnit,
+    onOpenMaps: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalHeadunitColors.current
+    val useMiles = speedUnit == SpeedUnit.MPH
+    val speed = GpsTelemetryRepository.convertSpeed(telemetry.speedKmh, useMiles)
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(HeadunitRadii.large))
+            .background(
+                Brush.verticalGradient(
+                    listOf(colors.cardSurfaceElevated, colors.cardSurface),
+                ),
+            )
+            .border(0.75.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(HeadunitRadii.large))
+            .padding(22.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(HeadunitRadii.small))
+                    .background(colors.success.copy(alpha = 0.16f))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Icons.Rounded.Navigation, contentDescription = null, tint = colors.success, modifier = Modifier.size(16.dp))
+                Text(
+                    text = if (navigation.packageName == "com.waze") "Waze Aktif" else "Google Maps Aktif",
+                    color = colors.success,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(HeadunitRadii.small))
+                    .background(colors.accent)
+                    .clickable(role = Role.Button, onClick = onOpenMaps)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = "Buka Peta Penuh",
+                    color = colors.onAccent,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(96.dp)
+                    .clip(RoundedCornerShape(HeadunitRadii.medium))
+                    .background(colors.accentSoft)
+                    .border(0.75.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(HeadunitRadii.medium)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (navigation.maneuverIcon != null) {
+                    Image(
+                        bitmap = navigation.maneuverIcon.asImageBitmap(),
+                        contentDescription = "Arah Belokan",
+                        modifier = Modifier.size(64.dp),
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Navigation,
+                        contentDescription = "Arah Belokan",
+                        tint = colors.accent,
+                        modifier = Modifier.size(48.dp),
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = navigation.instruction,
+                    color = colors.primaryText,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (navigation.etaOrDistance.isNotBlank()) {
+                    Text(
+                        text = navigation.etaOrDistance,
+                        color = colors.accent,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (navigation.subInfo.isNotBlank()) {
+                    Text(
+                        text = navigation.subInfo,
+                        color = colors.secondaryText,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(HeadunitRadii.medium))
+                .background(colors.background.copy(alpha = 0.55f))
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = speed.toString(),
+                    color = colors.primaryText,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = speedUnit.label,
+                    color = colors.secondaryText,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+            }
+            Text(
+                text = "${telemetry.compassCardinal} ${telemetry.bearingDegrees.toInt()}°  •  Trip ${GpsTelemetryRepository.formatTripDistance(telemetry.tripDistanceMeters, useMiles)}",
+                color = colors.secondaryText,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpeedometerCockpitCard(
+    telemetry: TelemetryState,
+    speedUnit: SpeedUnit,
+    onResetTrip: () -> Unit,
+    onLaunchNav: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalHeadunitColors.current
+    val useMiles = speedUnit == SpeedUnit.MPH
+    val speed = GpsTelemetryRepository.convertSpeed(telemetry.speedKmh, useMiles)
+    val maxGaugeSpeed = if (useMiles) 140f else 220f
+    val targetFraction = (speed / maxGaugeSpeed).coerceIn(0f, 1f)
+    val animatedSweep by animateFloatAsState(
+        targetValue = targetFraction,
+        animationSpec = tween(durationMillis = 350),
+        label = "SpeedSweep",
+    )
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(24.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(colors.cardSurfaceElevated, colors.cardSurface),
+                ),
+            )
+            .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
+            .padding(20.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        // Top Row: Compass + Quick Nav button
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.background.copy(alpha = 0.55f))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Rounded.Explore, contentDescription = "Kompas", tint = colors.accent, modifier = Modifier.size(18.dp))
+                Text(
+                    text = "${telemetry.compassCardinal}  ${telemetry.bearingDegrees.toInt()}°",
+                    color = colors.primaryText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.accentSoft)
+                    .border(0.75.dp, colors.accent.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                    .clickable(onClick = onLaunchNav)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Icons.Rounded.Navigation, contentDescription = "Navigasi", tint = colors.accent, modifier = Modifier.size(18.dp))
+                Text(text = "Buka Navigasi", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        // Center Arc Gauge with subtle Suzuki Ertiga 2024 vehicle backdrop
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.ertiga_2024_white),
+                contentDescription = "Suzuki Ertiga 2024 Putih",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .width(340.dp)
+                    .height(190.dp)
+                    .align(Alignment.BottomCenter)
+                    .clip(RoundedCornerShape(HeadunitRadii.medium))
+                    .alpha(if (colors.isDark) 0.28f else 0.14f),
+            )
+            val trackColor = colors.cardBorder
+            val accentColor = colors.accent
+            Canvas(modifier = Modifier.size(250.dp)) {
+                val strokeWidth = 18.dp.toPx()
+                val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
+                val topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
+
+                drawArc(
+                    color = trackColor,
+                    startAngle = 135f,
+                    sweepAngle = 270f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                )
+
+                drawArc(
+                    brush = Brush.sweepGradient(
+                        listOf(
+                            accentColor.copy(alpha = 0.45f),
+                            accentColor.copy(alpha = 0.8f),
+                            accentColor,
+                        ),
+                    ),
+                    startAngle = 135f,
+                    sweepAngle = 270f * animatedSweep,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                )
+            }
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = speed.toString(),
+                    color = colors.primaryText,
+                    fontSize = 82.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 82.sp,
+                )
+                Text(
+                    text = speedUnit.label.uppercase(),
+                    color = colors.secondaryText,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 2.sp,
+                )
+            }
+        }
+
+        // Bottom Telemetry Row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(colors.background.copy(alpha = 0.55f))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            TelemetryStatItem(
+                label = "Jarak Trip",
+                value = GpsTelemetryRepository.formatTripDistance(telemetry.tripDistanceMeters, useMiles),
+            )
+            TelemetryStatItem(
+                label = "Durasi",
+                value = GpsTelemetryRepository.formatDuration(telemetry.tripDurationSeconds),
+            )
+            TelemetryStatItem(
+                label = "Maks",
+                value = "${GpsTelemetryRepository.convertSpeed(telemetry.maxSpeedKmh, useMiles)} ${speedUnit.label}",
+            )
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(colors.cardSurfaceElevated)
+                    .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f), CircleShape)
+                    .clickable(onClick = onResetTrip),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = "Reset Trip",
+                    tint = colors.secondaryText,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TelemetryStatItem(label: String, value: String) {
+    val colors = LocalHeadunitColors.current
+    Column {
+        Text(text = label, color = colors.secondaryText, fontSize = 11.sp)
+        Text(text = value, color = colors.primaryText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun UniversalMediaCard(
+    media: MediaUiState,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    onOpenApp: () -> Unit,
+    onEnableNotificationAccess: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalHeadunitColors.current
+    val shape = RoundedCornerShape(24.dp)
+
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(colors.cardSurface)
+            .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f), shape),
+    ) {
+        if (media.artwork != null) {
+            Image(
+                bitmap = media.artwork.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(0.22f),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                colors.cardSurface.copy(alpha = 0.72f),
+                                colors.cardSurface.copy(alpha = 0.90f),
+                            ),
+                        ),
+                    ),
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            if (!media.hasNotificationAccess) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = colors.warning)
+                        Text(
+                            text = "Aktifkan Akses Notifikasi Media",
+                            color = colors.primaryText,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Text(
+                        text = "Diperlukan sekali agar launcher dapat menampilkan judul lagu, album art, dan kontrol Spotify / YouTube Music.",
+                        color = colors.secondaryText,
+                        fontSize = 13.sp,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.accent)
+                            .clickable(onClick = onEnableNotificationAccess)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    ) {
+                        Text(
+                            text = "Buka Pengaturan Akses Notifikasi",
+                            color = colors.onAccent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = media.isActive, onClick = onOpenApp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(colors.cardSurfaceElevated)
+                            .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (media.artwork != null) {
+                            Image(
+                                bitmap = media.artwork.asImageBitmap(),
+                                contentDescription = media.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.MusicNote,
+                                contentDescription = null,
+                                tint = colors.accent,
+                                modifier = Modifier.size(34.dp),
+                            )
+                        }
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = media.title,
+                            color = colors.primaryText,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = media.artist,
+                            color = colors.secondaryText,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val progress = if (media.durationMs > 0L) {
+                        (media.positionMs.toFloat() / media.durationMs.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                        color = colors.accent,
+                        trackColor = colors.cardBorder,
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MediaControlButton(
+                            icon = Icons.Rounded.SkipPrevious,
+                            contentDescription = "Previous",
+                            isPrimary = false,
+                            enabled = media.isActive,
+                            onClick = onPrevious,
+                        )
+                        MediaControlButton(
+                            icon = if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (media.isPlaying) "Pause" else "Play",
+                            isPrimary = true,
+                            enabled = media.isActive,
+                            onClick = onPlayPause,
+                        )
+                        MediaControlButton(
+                            icon = Icons.Rounded.SkipNext,
+                            contentDescription = "Next",
+                            isPrimary = false,
+                            enabled = media.isActive,
+                            onClick = onNext,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MediaControlButton(
+    icon: ImageVector,
+    contentDescription: String,
+    isPrimary: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = LocalHeadunitColors.current
+    val size = if (isPrimary) 70.dp else 56.dp
+    val bg = if (isPrimary) colors.accent else colors.cardSurfaceElevated
+    val tint = if (isPrimary) colors.onAccent else colors.primaryText
+    val borderColor = if (isPrimary) colors.accent.copy(alpha = 0.5f) else colors.cardBorder.copy(alpha = 0.45f)
+
+    Box(
+        modifier = Modifier
+            .size(size)
+            .alpha(if (enabled) 1f else 0.35f)
+            .clip(CircleShape)
+            .background(bg)
+            .border(0.75.dp, borderColor, CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(if (isPrimary) 36.dp else 28.dp),
+        )
+    }
+}
+
+@Composable
+private fun TopwayQuickHubCard(
+    slots: Map<TopwaySlot, ResolvedTopwaySlot>,
+    onLaunchSlot: (TopwaySlot) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalHeadunitColors.current
+    val shape = RoundedCornerShape(24.dp)
+
+    val hubItems = listOf(
+        Triple(TopwaySlot.RADIO, Icons.Rounded.Radio, "Radio FM"),
+        Triple(TopwaySlot.BLUETOOTH, Icons.Rounded.Bluetooth, "Bluetooth"),
+        Triple(TopwaySlot.DSP_EQ, Icons.Rounded.Equalizer, "DSP / EQ"),
+        Triple(TopwaySlot.ZLINK_CARPLAY, Icons.Rounded.CastConnected, "ZLink"),
+        Triple(TopwaySlot.CAMERA_360, Icons.Rounded.CameraAlt, "Kamera 360"),
+        Triple(TopwaySlot.NAVIGATION, Icons.Rounded.Navigation, "Navigasi"),
+    )
+
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(colors.cardSurface)
+            .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f), shape)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = "Topway TS10S Quick Hub",
+            color = colors.secondaryText,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            hubItems.chunked(3).forEach { rowItems ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    rowItems.forEach { (slot, icon, defaultTitle) ->
+                        val resolvedSlot = slots[slot]
+                        val resolved = resolvedSlot?.target != null
+                        val title = if (resolvedSlot?.isOverride == true && !resolvedSlot.resolvedAppLabel.isNullOrBlank()) {
+                            resolvedSlot.resolvedAppLabel
+                        } else {
+                            defaultTitle
+                        }
+                        TopwayTileButton(
+                            icon = icon,
+                            title = title,
+                            isMapped = resolved,
+                            onClick = { onLaunchSlot(slot) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopwayTileButton(
+    icon: ImageVector,
+    title: String,
+    isMapped: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalHeadunitColors.current
+    val shape = RoundedCornerShape(HeadunitRadii.medium)
+    val tint = if (isMapped) colors.accent else colors.secondaryText
+
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(colors.cardSurfaceElevated)
+            .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f), shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = title,
+            tint = tint,
+            modifier = Modifier.size(32.dp),
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = title,
+            color = colors.primaryText,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

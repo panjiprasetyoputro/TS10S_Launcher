@@ -1,0 +1,30 @@
+package com.panji.headunitlauncher
+
+import android.app.Application
+import com.panji.headunitlauncher.data.apps.InstalledAppsRepository
+import com.panji.headunitlauncher.data.media.MediaSessionRepository
+import com.panji.headunitlauncher.data.prefs.LauncherPreferencesRepository
+import com.panji.headunitlauncher.data.telemetry.GpsTelemetryRepository
+import com.panji.headunitlauncher.data.topway.TopwayAppRegistry
+
+class HeadunitLauncherApp : Application() {
+    lateinit var preferencesRepository: LauncherPreferencesRepository
+        private set
+    lateinit var gpsTelemetryRepository: GpsTelemetryRepository
+        private set
+    lateinit var mediaSessionRepository: MediaSessionRepository
+        private set
+    lateinit var installedAppsRepository: InstalledAppsRepository
+        private set
+    lateinit var topwayAppRegistry: TopwayAppRegistry
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        preferencesRepository = LauncherPreferencesRepository(this)
+        gpsTelemetryRepository = GpsTelemetryRepository(this)
+        mediaSessionRepository = MediaSessionRepository(this)
+        installedAppsRepository = InstalledAppsRepository(this)
+        topwayAppRegistry = TopwayAppRegistry(this)
+    }
+}
