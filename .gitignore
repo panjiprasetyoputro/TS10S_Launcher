@@ -13,8 +13,9 @@ local.properties
 *.hprof
 .cxx/
 
-# APK / AAB artifacts
+# APK / AAB artifacts (except release APKs in releases/)
 *.apk
+!releases/*.apk
 *.ap_
 *.aab
 

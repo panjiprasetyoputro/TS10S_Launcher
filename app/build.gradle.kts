@@ -22,6 +22,8 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            // Signed with debug key for direct sideloading on Topway TS10S head units
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

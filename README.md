@@ -132,15 +132,17 @@ flowchart TB
 ```
 
 ### 2. Build Debug / Release APK
+Prebuilt signed Release APK is available at [`releases/TS10S_Launcher-v1.0.0.apk`](releases/TS10S_Launcher-v1.0.0.apk).
+
 ```bash
-./gradlew assembleDebug
-# Output: app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease
+# Output: app/build/outputs/apk/release/app-release.apk
 ```
 
 ### 3. Install to Topway TS10S via ADB
 For Wireless ADB, `--no-streaming` is recommended for reliability:
 ```bash
-adb install --no-streaming -r -g app/build/outputs/apk/debug/app-debug.apk
+adb install --no-streaming -r -g releases/TS10S_Launcher-v1.0.0.apk
 ```
 
 ### 4. Post-Install Setup on Head Unit
