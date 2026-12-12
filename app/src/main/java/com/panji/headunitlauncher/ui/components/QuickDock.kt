@@ -38,15 +38,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 import com.panji.headunitlauncher.data.apps.AppEntry
+import com.panji.headunitlauncher.data.apps.AppIconCache
 import com.panji.headunitlauncher.data.prefs.DockPosition
 import com.panji.headunitlauncher.data.topway.ResolvedTopwaySlot
 import com.panji.headunitlauncher.data.topway.TopwaySlot
@@ -263,22 +263,40 @@ private fun PinnedAppDockButton(
     onClick: () -> Unit,
 ) {
     val colors = LocalHeadunitColors.current
+    val context = LocalContext.current
     val shape = RoundedCornerShape(HeadunitRadii.medium)
     val bitmap = remember(app.packageName) {
-        app.icon?.let { runCatching { it.toBitmap(96, 96).asImageBitmap() }.getOrNull() }
+        AppIconCache.getOrLoad(context, app.packageName, 96)
     }
-    val monotonePaletteFilter = remember(colors.accent) {
+    val monotonePaletteFilter = remember(colors.accent, colors.isDark) {
         val matrix = ColorMatrix().apply { setToSaturation(0f) }
-        val tint = ColorMatrix().apply {
-            setToScale(
-                colors.accent.red.coerceAtLeast(0.15f),
-                colors.accent.green.coerceAtLeast(0.15f),
-                colors.accent.blue.coerceAtLeast(0.15f),
-                1f,
+        val (r, g, b, scale, offsetRatio) = if (colors.isDark) {
+            listOf(
+                colors.accent.red.coerceAtLeast(0.55f),
+                colors.accent.green.coerceAtLeast(0.55f),
+                colors.accent.blue.coerceAtLeast(0.55f),
+                0.65f,
+                0.35f,
+            )
+        } else {
+            listOf(
+                colors.accent.red,
+                colors.accent.green,
+                colors.accent.blue,
+                0.78f,
+                0f,
             )
         }
-        matrix.timesAssign(tint)
-        ColorFilter.colorMatrix(matrix)
+        val tint = ColorMatrix(
+            floatArrayOf(
+                r * scale, 0f, 0f, 0f, r * 255f * offsetRatio,
+                0f, g * scale, 0f, 0f, g * 255f * offsetRatio,
+                0f, 0f, b * scale, 0f, b * 255f * offsetRatio,
+                0f, 0f, 0f, 1f, 0f,
+            ),
+        )
+        tint.timesAssign(matrix)
+        ColorFilter.colorMatrix(tint)
     }
 
     Column(

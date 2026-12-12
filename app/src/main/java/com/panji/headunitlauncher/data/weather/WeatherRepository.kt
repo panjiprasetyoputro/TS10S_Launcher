@@ -1,0 +1,293 @@
+package com.panji.headunitlauncher.data.weather
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.math.roundToInt
+
+enum class WeatherCondition {
+    CLEAR,
+    PARTLY_CLOUDY,
+    CLOUDY,
+    FOG,
+    DRIZZLE,
+    RAIN,
+    STORM,
+    UNKNOWN,
+}
+
+data class WeatherState(
+    val temperatureCelsius: Int? = null,
+    val feelsLikeCelsius: Int? = null,
+    val humidityPercent: Int? = null,
+    val windSpeedKmh: Int? = null,
+    val rainChancePercent: Int? = null,
+    val condition: WeatherCondition = WeatherCondition.UNKNOWN,
+    val conditionLabel: String = "Cuaca",
+    val isDay: Boolean = true,
+    val updatedAtMillis: Long = 0L,
+    val isAvailable: Boolean = false,
+)
+
+data class WeatherInfo(
+    val temperatureCelsius: Int,
+    val weatherCode: Int,
+    val isDay: Boolean,
+    val feelsLikeCelsius: Int? = null,
+    val humidityPercent: Int? = null,
+    val windSpeedKmh: Int? = null,
+    val rainChancePercent: Int? = null,
+)
+
+class WeatherRepository(private val context: Context) {
+
+    private val prefs = context.getSharedPreferences("weather_cache", Context.MODE_PRIVATE)
+    private val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private val _weather = MutableStateFlow(loadCachedWeather())
+    val weather: StateFlow<WeatherState> = _weather.asStateFlow()
+
+    private var refreshJob: Job? = null
+    private var lastFetchMillis: Long = 0L
+    private var latestLat: Double? = null
+    private var latestLon: Double? = null
+
+    fun start() {
+        refreshJob?.cancel()
+        refreshJob = scope.launch {
+            while (true) {
+                maybeFetchWeather(force = false)
+                delay(REFRESH_INTERVAL_MS)
+            }
+        }
+    }
+
+    fun stop() {
+        refreshJob?.cancel()
+        refreshJob = null
+    }
+
+    fun updateLocation(latitude: Double?, longitude: Double?) {
+        if (latitude == null || longitude == null) return
+        val firstCoord = latestLat == null || latestLon == null
+        latestLat = latitude
+        latestLon = longitude
+        if (firstCoord) {
+            scope.launch { maybeFetchWeather(force = false) }
+        }
+    }
+
+    fun forceRefresh() {
+        scope.launch { maybeFetchWeather(force = true) }
+    }
+
+    private suspend fun maybeFetchWeather(force: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!force && (now - lastFetchMillis) < MIN_FETCH_COOLDOWN_MS && _weather.value.isAvailable) {
+            return
+        }
+
+        val coords = resolveCoordinates() ?: return
+        lastFetchMillis = now
+
+        val info = withContext(Dispatchers.IO) {
+            fetchFromOpenMeteo(coords.first, coords.second)
+        } ?: return
+
+        val (condition, label) = mapWeatherCode(info.weatherCode)
+        val newState = WeatherState(
+            temperatureCelsius = info.temperatureCelsius,
+            feelsLikeCelsius = info.feelsLikeCelsius,
+            humidityPercent = info.humidityPercent,
+            windSpeedKmh = info.windSpeedKmh,
+            rainChancePercent = info.rainChancePercent,
+            condition = condition,
+            conditionLabel = label,
+            isDay = info.isDay,
+            updatedAtMillis = System.currentTimeMillis(),
+            isAvailable = true,
+        )
+        _weather.value = newState
+        saveCachedWeather(newState, info.weatherCode)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun resolveCoordinates(): Pair<Double, Double>? {
+        val lat = latestLat
+        val lon = latestLon
+        if (lat != null && lon != null) return lat to lon
+
+        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
+        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (fine != PackageManager.PERMISSION_GRANTED && coarse != PackageManager.PERMISSION_GRANTED) {
+            return null
+        }
+
+        val providers = listOf(
+            LocationManager.GPS_PROVIDER,
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.PASSIVE_PROVIDER,
+        )
+        var best: Location? = null
+        for (provider in providers) {
+            val loc = runCatching { locationManager.getLastKnownLocation(provider) }.getOrNull() ?: continue
+            if (best == null || loc.time > best.time) {
+                best = loc
+            }
+        }
+        return best?.let { it.latitude to it.longitude }
+    }
+
+    private fun fetchFromOpenMeteo(lat: Double, lon: Double): WeatherInfo? {
+        return runCatching {
+            val urlString = "https://api.open-meteo.com/v1/forecast" +
+                "?latitude=$lat&longitude=$lon" +
+                "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day" +
+                "&hourly=precipitation_probability&forecast_hours=3&timezone=auto"
+            val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 6_000
+                readTimeout = 6_000
+                requestMethod = "GET"
+            }
+            try {
+                if (conn.responseCode != HttpURLConnection.HTTP_OK) return null
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                parseOpenMeteoJson(body)
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+    }
+
+    private fun loadCachedWeather(): WeatherState {
+        if (!prefs.contains(KEY_TEMP)) return WeatherState()
+        val updatedAt = prefs.getLong(KEY_UPDATED_AT, 0L)
+        if (System.currentTimeMillis() - updatedAt > CACHE_MAX_AGE_MS) {
+            return WeatherState()
+        }
+        val temp = prefs.getInt(KEY_TEMP, 0)
+        val code = prefs.getInt(KEY_CODE, 0)
+        val isDay = prefs.getBoolean(KEY_IS_DAY, true)
+        val feelsLike = if (prefs.contains(KEY_FEELS_LIKE)) prefs.getInt(KEY_FEELS_LIKE, temp) else null
+        val humidity = if (prefs.contains(KEY_HUMIDITY)) prefs.getInt(KEY_HUMIDITY, 0) else null
+        val wind = if (prefs.contains(KEY_WIND)) prefs.getInt(KEY_WIND, 0) else null
+        val rainChance = if (prefs.contains(KEY_RAIN_CHANCE)) prefs.getInt(KEY_RAIN_CHANCE, 0) else null
+        val (condition, label) = mapWeatherCode(code)
+        return WeatherState(
+            temperatureCelsius = temp,
+            feelsLikeCelsius = feelsLike,
+            humidityPercent = humidity,
+            windSpeedKmh = wind,
+            rainChancePercent = rainChance,
+            condition = condition,
+            conditionLabel = label,
+            isDay = isDay,
+            updatedAtMillis = updatedAt,
+            isAvailable = true,
+        )
+    }
+
+    private fun saveCachedWeather(state: WeatherState, weatherCode: Int) {
+        val temp = state.temperatureCelsius ?: return
+        prefs.edit()
+            .putInt(KEY_TEMP, temp)
+            .putInt(KEY_CODE, weatherCode)
+            .putBoolean(KEY_IS_DAY, state.isDay)
+            .putLong(KEY_UPDATED_AT, state.updatedAtMillis)
+            .apply {
+                state.feelsLikeCelsius?.let { putInt(KEY_FEELS_LIKE, it) }
+                state.humidityPercent?.let { putInt(KEY_HUMIDITY, it) }
+                state.windSpeedKmh?.let { putInt(KEY_WIND, it) }
+                state.rainChancePercent?.let { putInt(KEY_RAIN_CHANCE, it) }
+            }
+            .apply()
+    }
+
+    companion object {
+        private const val MIN_FETCH_COOLDOWN_MS = 10 * 60 * 1000L
+        private const val REFRESH_INTERVAL_MS = 20 * 60 * 1000L
+        private const val CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000L
+
+        private const val KEY_TEMP = "temp_c"
+        private const val KEY_FEELS_LIKE = "feels_like_c"
+        private const val KEY_HUMIDITY = "humidity_pct"
+        private const val KEY_WIND = "wind_kmh"
+        private const val KEY_RAIN_CHANCE = "rain_chance_pct"
+        private const val KEY_CODE = "weather_code"
+        private const val KEY_IS_DAY = "is_day"
+        private const val KEY_UPDATED_AT = "updated_at"
+
+        fun parseOpenMeteoJson(jsonString: String): WeatherInfo? {
+            return runCatching {
+                val currentIdx = jsonString.indexOf("\"current\"")
+                if (currentIdx < 0) return null
+                val openBrace = jsonString.indexOf('{', currentIdx)
+                val closeBrace = jsonString.indexOf('}', openBrace)
+                if (openBrace < 0 || closeBrace <= openBrace) return null
+                val currentBlock = jsonString.substring(openBrace, closeBrace + 1)
+
+                val tempMatch = Regex("\"temperature_2m\"\\s*:\\s*(-?\\d+(?:\\.\\d+)?)").find(currentBlock)
+                    ?: return null
+                val temp = tempMatch.groupValues[1].toDouble().roundToInt()
+
+                val feelsLike = Regex("\"apparent_temperature\"\\s*:\\s*(-?\\d+(?:\\.\\d+)?)")
+                    .find(currentBlock)?.groupValues?.get(1)?.toDoubleOrNull()?.roundToInt()
+                val humidity = Regex("\"relative_humidity_2m\"\\s*:\\s*(\\d+(?:\\.\\d+)?)")
+                    .find(currentBlock)?.groupValues?.get(1)?.toDoubleOrNull()?.roundToInt()
+                val wind = Regex("\"wind_speed_10m\"\\s*:\\s*(\\d+(?:\\.\\d+)?)")
+                    .find(currentBlock)?.groupValues?.get(1)?.toDoubleOrNull()?.roundToInt()
+                val code = Regex("\"weather_code\"\\s*:\\s*(\\d+)")
+                    .find(currentBlock)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                val isDay = Regex("\"is_day\"\\s*:\\s*(\\d+)")
+                    .find(currentBlock)?.groupValues?.get(1)?.toIntOrNull() != 0
+
+                val rainChance = Regex("\"precipitation_probability\"\\s*:\\s*\\[([^\\]]+)\\]")
+                    .find(jsonString)
+                    ?.groupValues?.get(1)
+                    ?.split(",")
+                    ?.mapNotNull { it.trim().toIntOrNull() }
+                    ?.maxOrNull()
+
+                WeatherInfo(
+                    temperatureCelsius = temp,
+                    weatherCode = code,
+                    isDay = isDay,
+                    feelsLikeCelsius = feelsLike,
+                    humidityPercent = humidity,
+                    windSpeedKmh = wind,
+                    rainChancePercent = rainChance,
+                )
+            }.getOrNull()
+        }
+
+        fun mapWeatherCode(code: Int): Pair<WeatherCondition, String> {
+            return when (code) {
+                0 -> WeatherCondition.CLEAR to "Cerah"
+                1, 2 -> WeatherCondition.PARTLY_CLOUDY to "Cerah Berawan"
+                3 -> WeatherCondition.CLOUDY to "Berawan"
+                45, 48 -> WeatherCondition.FOG to "Berkabut"
+                51, 53, 55, 56, 57 -> WeatherCondition.DRIZZLE to "Gerimis"
+                61, 63, 65, 66, 67, 80, 81, 82 -> WeatherCondition.RAIN to "Hujan"
+                95, 96, 99 -> WeatherCondition.STORM to "Badai Petir"
+                else -> WeatherCondition.CLOUDY to "Berawan"
+            }
+        }
+    }
+}

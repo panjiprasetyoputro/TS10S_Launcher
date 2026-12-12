@@ -1,5 +1,6 @@
 package com.panji.headunitlauncher.ui.settings
 
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +21,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,6 +47,7 @@ import com.panji.headunitlauncher.data.prefs.DashboardMode
 import com.panji.headunitlauncher.data.prefs.DockPosition
 import com.panji.headunitlauncher.data.prefs.SpeedUnit
 import com.panji.headunitlauncher.data.prefs.ThemeMode
+import com.panji.headunitlauncher.data.telemetry.GpsTelemetryRepository
 import com.panji.headunitlauncher.data.topway.CandidateTarget
 import com.panji.headunitlauncher.data.topway.TopwaySlot
 import com.panji.headunitlauncher.ui.HeadunitUiState
@@ -62,9 +69,18 @@ fun SettingsScreen(
     onOpenNotificationAccess: () -> Unit,
     onOpenDefaultHomeSettings: () -> Unit,
     onOpenLocationSettings: () -> Unit,
+    onSetSpeedWarningKmh: (Int) -> Unit,
+    onSetServiceIntervalKm: (Int) -> Unit,
+    onSetAutoResumeMedia: (Boolean) -> Unit,
+    onSetMcuBrightnessSync: (Boolean) -> Unit,
+    onSetDayBrightness: (Int) -> Unit,
+    onSetNightBrightness: (Int) -> Unit,
+    onResetTripB: () -> Unit,
+    onOpenWriteSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalHeadunitColors.current
+    val context = LocalContext.current
     var editingSlot by remember { mutableStateOf<TopwaySlot?>(null) }
     var showDockAppPicker by remember { mutableStateOf(false) }
 
@@ -126,18 +142,31 @@ fun SettingsScreen(
                     label = "Tema Siang / Malam",
                     options = listOf(
                         "Dark" to (uiState.preferences.themeMode == ThemeMode.DARK),
-                        "Auto" to (uiState.preferences.themeMode == ThemeMode.AUTO_TIME),
+                        "MCU" to (uiState.preferences.themeMode == ThemeMode.AUTO_MCU),
+                        "Jam" to (uiState.preferences.themeMode == ThemeMode.AUTO_TIME),
                         "Light" to (uiState.preferences.themeMode == ThemeMode.LIGHT),
                     ),
                     onSelect = { idx ->
                         val mode = when (idx) {
                             0 -> ThemeMode.DARK
-                            1 -> ThemeMode.AUTO_TIME
+                            1 -> ThemeMode.AUTO_MCU
+                            2 -> ThemeMode.AUTO_TIME
                             else -> ThemeMode.LIGHT
                         }
                         onSetThemeMode(mode)
                     },
                 )
+                if (uiState.preferences.themeMode == ThemeMode.AUTO_MCU) {
+                    Text(
+                        text = if (uiState.isMcuHeadlightNight) {
+                            "MCU Lampu Utama: Menyala (Mode Malam aktif)"
+                        } else {
+                            "MCU Lampu Utama: Mati (Mode Siang aktif)"
+                        },
+                        color = colors.secondaryText,
+                        fontSize = 12.sp,
+                    )
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -304,6 +333,144 @@ fun SettingsScreen(
                             )
                         }
                         Text(text = "Ubah", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        item {
+            SettingsCard(title = "Berkendara, MCU & Servis Ertiga") {
+                val unitFactor = if (uiState.preferences.speedUnit == SpeedUnit.MPH) "mph" else "km/h"
+                OptionRow(
+                    label = "Peringatan Kecepatan ($unitFactor)",
+                    options = listOf(
+                        "Mati" to (uiState.preferences.speedWarningKmh == 0),
+                        "80" to (uiState.preferences.speedWarningKmh == 80),
+                        "100" to (uiState.preferences.speedWarningKmh == 100),
+                        "120" to (uiState.preferences.speedWarningKmh == 120),
+                    ),
+                    onSelect = { idx ->
+                        val target = when (idx) {
+                            1 -> 80
+                            2 -> 100
+                            3 -> 120
+                            else -> 0
+                        }
+                        onSetSpeedWarningKmh(target)
+                    },
+                )
+
+                OptionRow(
+                    label = "Interval Servis (Trip B)",
+                    options = listOf(
+                        "Mati" to (uiState.preferences.serviceIntervalKm == 0),
+                        "5.000 km" to (uiState.preferences.serviceIntervalKm == 5000),
+                        "10.000 km" to (uiState.preferences.serviceIntervalKm == 10000),
+                    ),
+                    onSelect = { idx ->
+                        val km = when (idx) {
+                            1 -> 5000
+                            2 -> 10000
+                            else -> 0
+                        }
+                        onSetServiceIntervalKm(km)
+                    },
+                )
+
+                val tripBKm = uiState.telemetry.tripBDistanceMeters / 1000f
+                val intervalKm = uiState.preferences.serviceIntervalKm
+                val serviceSummary = if (intervalKm > 0) {
+                    val remaining = (intervalKm - tripBKm).coerceAtLeast(0f)
+                    "Trip B: ${GpsTelemetryRepository.formatTripDistance(uiState.telemetry.tripBDistanceMeters, false)} • Sisa menuju servis: ${String.format("%.0f km", remaining)}"
+                } else {
+                    "Trip B kumulatif: ${GpsTelemetryRepository.formatTripDistance(uiState.telemetry.tripBDistanceMeters, false)}"
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(text = serviceSummary, color = colors.secondaryText, fontSize = 13.sp)
+                    TextButton(onClick = onResetTripB) {
+                        Text(text = "Reset Trip B", color = colors.accent, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = "Auto-Resume Media Saat ACC On", color = colors.primaryText, fontSize = 15.sp)
+                        Text(
+                            text = "Lanjutkan pemutar musik terakhir otomatis saat head unit menyala.",
+                            color = colors.secondaryText,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Switch(
+                        checked = uiState.preferences.autoResumeMedia,
+                        onCheckedChange = onSetAutoResumeMedia,
+                        colors = SwitchDefaults.colors(checkedThumbColor = colors.onAccent, checkedTrackColor = colors.accent),
+                    )
+                }
+
+                val canWriteSettings = Settings.System.canWrite(context)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = "Sinkron Kecerahan Layar dengan MCU", color = colors.primaryText, fontSize = 15.sp)
+                        Text(
+                            text = if (canWriteSettings) {
+                                "Otomatis ubah kecerahan saat Tema MCU mendeteksi lampu utama."
+                            } else {
+                                "Perlu izin Ubah Pengaturan Sistem untuk mengontrol kecerahan."
+                            },
+                            color = colors.secondaryText,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    if (!canWriteSettings) {
+                        TextButton(onClick = onOpenWriteSettings) {
+                            Text(text = "Izinkan", color = colors.accent, fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        Switch(
+                            checked = uiState.preferences.mcuBrightnessSync,
+                            onCheckedChange = onSetMcuBrightnessSync,
+                            colors = SwitchDefaults.colors(checkedThumbColor = colors.onAccent, checkedTrackColor = colors.accent),
+                        )
+                    }
+                }
+
+                if (uiState.preferences.mcuBrightnessSync && canWriteSettings) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "Kecerahan Siang: ${(uiState.preferences.dayBrightness * 100 / 255)}%",
+                            color = colors.secondaryText,
+                            fontSize = 12.sp,
+                        )
+                        Slider(
+                            value = uiState.preferences.dayBrightness.toFloat(),
+                            onValueChange = { onSetDayBrightness(it.toInt()) },
+                            valueRange = 30f..255f,
+                            colors = SliderDefaults.colors(thumbColor = colors.accent, activeTrackColor = colors.accent),
+                        )
+                        Text(
+                            text = "Kecerahan Malam (Lampu Utama ON): ${(uiState.preferences.nightBrightness * 100 / 255)}%",
+                            color = colors.secondaryText,
+                            fontSize = 12.sp,
+                        )
+                        Slider(
+                            value = uiState.preferences.nightBrightness.toFloat(),
+                            onValueChange = { onSetNightBrightness(it.toInt()) },
+                            valueRange = 10f..255f,
+                            colors = SliderDefaults.colors(thumbColor = colors.accent, activeTrackColor = colors.accent),
+                        )
                     }
                 }
             }

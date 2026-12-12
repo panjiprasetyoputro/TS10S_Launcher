@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
+import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.provider.Settings
@@ -21,6 +22,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+data class MediaQueueItemUi(
+    val queueId: Long,
+    val title: String,
+    val subtitle: String,
+)
+
 data class MediaUiState(
     val hasNotificationAccess: Boolean = false,
     val isActive: Boolean = false,
@@ -32,6 +39,7 @@ data class MediaUiState(
     val durationMs: Long = 0L,
     val positionMs: Long = 0L,
     val packageName: String? = null,
+    val queue: List<MediaQueueItemUi> = emptyList(),
 )
 
 class MediaSessionRepository(private val context: Context) {
@@ -106,6 +114,21 @@ class MediaSessionRepository(private val context: Context) {
         activeController?.transportControls?.skipToPrevious()
     }
 
+    fun skipToQueueItem(queueId: Long) {
+        activeController?.transportControls?.skipToQueueItem(queueId)
+    }
+
+    fun resumeIfIdle() {
+        val controller = activeController ?: run {
+            refreshSessions()
+            activeController
+        } ?: return
+        val state = controller.playbackState?.state
+        if (state != PlaybackState.STATE_PLAYING) {
+            runCatching { controller.transportControls.play() }
+        }
+    }
+
     fun openActiveMediaApp() {
         val pkg = _mediaState.value.packageName ?: return
         val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return
@@ -131,6 +154,10 @@ class MediaSessionRepository(private val context: Context) {
                 }
 
                 override fun onMetadataChanged(metadata: MediaMetadata?) {
+                    reselectAndSync()
+                }
+
+                override fun onQueueChanged(queue: MutableList<MediaSession.QueueItem>?) {
                     reselectAndSync()
                 }
 
@@ -182,6 +209,18 @@ class MediaSessionRepository(private val context: Context) {
             ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
         val durationMs = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L
         val positionMs = playback?.position?.coerceAtLeast(0L) ?: 0L
+        val queueItems = runCatching {
+            controller.queue.orEmpty().take(10).mapNotNull { item ->
+                val desc = item.description
+                val itemTitle = desc.title?.toString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val itemSubtitle = desc.subtitle?.toString().orEmpty()
+                MediaQueueItemUi(
+                    queueId = item.queueId,
+                    title = itemTitle,
+                    subtitle = itemSubtitle,
+                )
+            }
+        }.getOrDefault(emptyList())
 
         _mediaState.update {
             MediaUiState(
@@ -195,6 +234,7 @@ class MediaSessionRepository(private val context: Context) {
                 durationMs = durationMs,
                 positionMs = positionMs,
                 packageName = controller.packageName,
+                queue = queueItems,
             )
         }
 

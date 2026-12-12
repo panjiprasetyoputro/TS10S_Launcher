@@ -5,7 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.graphics.drawable.Drawable
+import android.util.LruCache
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,9 +19,23 @@ data class AppEntry(
     val packageName: String,
     val label: String,
     val activityName: String,
-    val icon: Drawable?,
     val isTopwaySystem: Boolean,
 )
+
+object AppIconCache {
+    private val cache = LruCache<String, ImageBitmap>(48)
+
+    fun getOrLoad(context: Context, packageName: String, sizePx: Int = 96): ImageBitmap? {
+        val key = "$packageName@$sizePx"
+        cache.get(key)?.let { return it }
+        val bitmap = runCatching {
+            val drawable = context.packageManager.getApplicationIcon(packageName)
+            drawable.toBitmap(sizePx, sizePx).asImageBitmap()
+        }.getOrNull() ?: return null
+        cache.put(key, bitmap)
+        return bitmap
+    }
+}
 
 class InstalledAppsRepository(private val context: Context) {
 
@@ -68,7 +85,6 @@ class InstalledAppsRepository(private val context: Context) {
                     packageName = pkg,
                     label = info.loadLabel(packageManager)?.toString().orEmpty().ifBlank { pkg },
                     activityName = info.activityInfo.name,
-                    icon = runCatching { info.loadIcon(packageManager) }.getOrNull(),
                     isTopwaySystem = pkg.startsWith("com.ts.") ||
                         pkg.startsWith("com.tw.") ||
                         pkg.contains("zlink", ignoreCase = true),
@@ -95,7 +111,6 @@ class InstalledAppsRepository(private val context: Context) {
                     packageName = pkg,
                     label = info.loadLabel(packageManager)?.toString().orEmpty().ifBlank { pkg },
                     activityName = info.activityInfo.name,
-                    icon = runCatching { info.loadIcon(packageManager) }.getOrNull(),
                     isTopwaySystem = pkg.startsWith("com.ts.") ||
                         pkg.startsWith("com.tw.") ||
                         pkg.contains("zlink", ignoreCase = true),

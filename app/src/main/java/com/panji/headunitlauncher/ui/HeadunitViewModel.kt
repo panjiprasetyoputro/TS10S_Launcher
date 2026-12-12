@@ -2,6 +2,7 @@ package com.panji.headunitlauncher.ui
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.provider.Settings
 import androidx.lifecycle.ViewModel
@@ -23,16 +24,21 @@ import com.panji.headunitlauncher.data.prefs.SpeedUnit
 import com.panji.headunitlauncher.data.prefs.ThemeMode
 import com.panji.headunitlauncher.data.telemetry.GpsTelemetryRepository
 import com.panji.headunitlauncher.data.telemetry.TelemetryState
+import com.panji.headunitlauncher.data.theme.McuIlluminationRepository
 import com.panji.headunitlauncher.data.topway.CandidateTarget
 import com.panji.headunitlauncher.data.topway.ResolvedTopwaySlot
 import com.panji.headunitlauncher.data.topway.TopwayAppRegistry
 import com.panji.headunitlauncher.data.topway.TopwaySlot
+import com.panji.headunitlauncher.data.weather.WeatherRepository
+import com.panji.headunitlauncher.data.weather.WeatherState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -47,17 +53,23 @@ data class HeadunitUiState(
     val telemetry: TelemetryState = TelemetryState(),
     val media: MediaUiState = MediaUiState(),
     val navigation: NavigationUiState = NavigationUiState(),
+    val weather: WeatherState = WeatherState(),
+    val isMcuHeadlightNight: Boolean = false,
+    val isNightDimmed: Boolean = false,
     val installedApps: List<AppEntry> = emptyList(),
     val isLoadingApps: Boolean = true,
     val topwaySlots: Map<TopwaySlot, ResolvedTopwaySlot> = emptyMap(),
 )
 
 class HeadunitViewModel(
+    private val appContext: Context,
     private val preferencesRepository: LauncherPreferencesRepository,
     private val gpsTelemetryRepository: GpsTelemetryRepository,
     private val mediaSessionRepository: MediaSessionRepository,
     private val installedAppsRepository: InstalledAppsRepository,
     private val topwayAppRegistry: TopwayAppRegistry,
+    private val mcuIlluminationRepository: McuIlluminationRepository,
+    private val weatherRepository: WeatherRepository,
 ) : ViewModel() {
 
     private val _toastEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -66,11 +78,17 @@ class HeadunitViewModel(
     private val _currentDestination = MutableStateFlow(LauncherDestination.DASHBOARD)
     val currentDestination: StateFlow<LauncherDestination> = _currentDestination
 
+    private val _isNightDimmed = MutableStateFlow(false)
+    private var hasAutoResumedThisSession = false
+
     val uiState: StateFlow<HeadunitUiState> = combine(
         preferencesRepository.preferencesFlow,
         gpsTelemetryRepository.telemetry,
         mediaSessionRepository.mediaState,
         NavigationStateRepository.navigationState,
+        weatherRepository.weather,
+        mcuIlluminationRepository.isHeadlightNight,
+        _isNightDimmed,
         installedAppsRepository.apps,
         installedAppsRepository.isLoading,
     ) { values ->
@@ -78,15 +96,21 @@ class HeadunitViewModel(
         val telemetry = values[1] as TelemetryState
         val media = values[2] as MediaUiState
         val navigation = values[3] as NavigationUiState
+        val weather = values[4] as WeatherState
+        val isMcuHeadlightNight = values[5] as Boolean
+        val isNightDimmed = values[6] as Boolean
         @Suppress("UNCHECKED_CAST")
-        val apps = values[4] as List<AppEntry>
-        val isLoadingApps = values[5] as Boolean
+        val apps = values[7] as List<AppEntry>
+        val isLoadingApps = values[8] as Boolean
         val resolvedSlots = topwayAppRegistry.resolveAll(prefs.topwayOverrides)
         HeadunitUiState(
             preferences = prefs,
             telemetry = telemetry,
             media = media,
             navigation = navigation,
+            weather = weather,
+            isMcuHeadlightNight = isMcuHeadlightNight,
+            isNightDimmed = isNightDimmed,
             installedApps = apps,
             isLoadingApps = isLoadingApps,
             topwaySlots = resolvedSlots,
@@ -101,32 +125,89 @@ class HeadunitViewModel(
         viewModelScope.launch {
             installedAppsRepository.loadApps()
         }
+        viewModelScope.launch {
+            gpsTelemetryRepository.telemetry.collect { telemetry ->
+                weatherRepository.updateLocation(telemetry.latitude, telemetry.longitude)
+            }
+        }
+        viewModelScope.launch {
+            combine(
+                preferencesRepository.preferencesFlow,
+                mcuIlluminationRepository.isHeadlightNight,
+            ) { prefs, isNight ->
+                Triple(
+                    prefs.themeMode == ThemeMode.AUTO_MCU && prefs.mcuBrightnessSync,
+                    isNight,
+                    if (isNight) prefs.nightBrightness else prefs.dayBrightness,
+                )
+            }.distinctUntilChanged().collect { (enabled, _, targetBrightness) ->
+                if (enabled && Settings.System.canWrite(appContext)) {
+                    runCatching {
+                        Settings.System.putInt(
+                            appContext.contentResolver,
+                            Settings.System.SCREEN_BRIGHTNESS_MODE,
+                            Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL,
+                        )
+                        Settings.System.putInt(
+                            appContext.contentResolver,
+                            Settings.System.SCREEN_BRIGHTNESS,
+                            targetBrightness,
+                        )
+                    }
+                }
+            }
+        }
     }
 
     fun navigateTo(destination: LauncherDestination) {
         _currentDestination.value = destination
     }
 
+    fun toggleNightDim() {
+        _isNightDimmed.value = !_isNightDimmed.value
+    }
+
     fun onStart() {
         gpsTelemetryRepository.start()
         mediaSessionRepository.start()
+        mcuIlluminationRepository.start()
+        weatherRepository.start()
         installedAppsRepository.registerPackageWatcher()
         viewModelScope.launch {
             installedAppsRepository.loadApps()
+        }
+        if (!hasAutoResumedThisSession) {
+            hasAutoResumedThisSession = true
+            viewModelScope.launch {
+                delay(1500L)
+                if (uiState.value.preferences.autoResumeMedia) {
+                    mediaSessionRepository.resumeIfIdle()
+                }
+            }
         }
     }
 
     fun onStop() {
         gpsTelemetryRepository.stop()
         mediaSessionRepository.stop()
+        mcuIlluminationRepository.stop()
+        weatherRepository.stop()
         installedAppsRepository.unregisterPackageWatcher()
     }
 
+    fun onConfigurationChanged(newConfig: Configuration) {
+        mcuIlluminationRepository.onConfigurationChanged(newConfig)
+    }
+
+    fun refreshWeather() = weatherRepository.forceRefresh()
+
     fun resetTrip() = gpsTelemetryRepository.resetTrip()
+    fun resetTripB() = gpsTelemetryRepository.resetTripB()
 
     fun mediaPlayPause() = mediaSessionRepository.playPause()
     fun mediaNext() = mediaSessionRepository.skipToNext()
     fun mediaPrevious() = mediaSessionRepository.skipToPrevious()
+    fun skipToQueueItem(queueId: Long) = mediaSessionRepository.skipToQueueItem(queueId)
     fun openActiveMediaApp() = mediaSessionRepository.openActiveMediaApp()
 
     fun launchTopwaySlot(slot: TopwaySlot) {
@@ -173,6 +254,14 @@ class HeadunitViewModel(
         runCatching { context.startActivity(intent) }
     }
 
+    fun openWriteSettings(context: Context) {
+        val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
+            data = Uri.fromParts("package", context.packageName, null)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
     fun setDashboardMode(mode: DashboardMode) {
         viewModelScope.launch { preferencesRepository.setDashboardMode(mode) }
     }
@@ -209,6 +298,30 @@ class HeadunitViewModel(
         viewModelScope.launch { preferencesRepository.setTopwayOverride(slot, target) }
     }
 
+    fun setSpeedWarningKmh(kmh: Int) {
+        viewModelScope.launch { preferencesRepository.setSpeedWarningKmh(kmh) }
+    }
+
+    fun setServiceIntervalKm(km: Int) {
+        viewModelScope.launch { preferencesRepository.setServiceIntervalKm(km) }
+    }
+
+    fun setAutoResumeMedia(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setAutoResumeMedia(enabled) }
+    }
+
+    fun setMcuBrightnessSync(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setMcuBrightnessSync(enabled) }
+    }
+
+    fun setDayBrightness(value: Int) {
+        viewModelScope.launch { preferencesRepository.setDayBrightness(value) }
+    }
+
+    fun setNightBrightness(value: Int) {
+        viewModelScope.launch { preferencesRepository.setNightBrightness(value) }
+    }
+
     fun queryExportedActivities(packageName: String): List<String> =
         installedAppsRepository.queryExportedActivities(packageName)
 
@@ -216,11 +329,14 @@ class HeadunitViewModel(
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             return HeadunitViewModel(
+                appContext = app.applicationContext,
                 preferencesRepository = app.preferencesRepository,
                 gpsTelemetryRepository = app.gpsTelemetryRepository,
                 mediaSessionRepository = app.mediaSessionRepository,
                 installedAppsRepository = app.installedAppsRepository,
                 topwayAppRegistry = app.topwayAppRegistry,
+                mcuIlluminationRepository = app.mcuIlluminationRepository,
+                weatherRepository = app.weatherRepository,
             ) as T
         }
     }

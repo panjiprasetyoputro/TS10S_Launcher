@@ -2,6 +2,7 @@ package com.panji.headunitlauncher
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -9,6 +10,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -32,6 +35,7 @@ import com.panji.headunitlauncher.ui.dashboard.DashboardScreen
 import com.panji.headunitlauncher.ui.drawer.AppDrawerScreen
 import com.panji.headunitlauncher.ui.settings.SettingsScreen
 import com.panji.headunitlauncher.ui.theme.HeadunitLauncherTheme
+import com.panji.headunitlauncher.ui.theme.LocalHeadunitColors
 
 class MainActivity : ComponentActivity() {
 
@@ -80,6 +84,7 @@ class MainActivity : ComponentActivity() {
             HeadunitLauncherTheme(
                 themeMode = uiState.preferences.themeMode,
                 accentPreset = uiState.preferences.accentColor,
+                isMcuHeadlightNight = uiState.isMcuHeadlightNight,
             ) {
                 val pinnedApps = remember(uiState.installedApps, uiState.preferences.pinnedPackages) {
                     val map = uiState.installedApps.associateBy { it.packageName }
@@ -96,6 +101,11 @@ class MainActivity : ComponentActivity() {
                         onNavigate = viewModel::navigateTo,
                         onLaunchSlot = viewModel::launchTopwaySlot,
                         onLaunchApp = { app -> viewModel.launchApp(this@MainActivity, app) },
+                        modifier = if (uiState.isNightDimmed && destination == LauncherDestination.DASHBOARD) {
+                            Modifier.alpha(0.32f)
+                        } else {
+                            Modifier
+                        },
                     )
                 }
 
@@ -106,14 +116,18 @@ class MainActivity : ComponentActivity() {
                                 uiState = uiState,
                                 onToggleDashboardMode = viewModel::setDashboardMode,
                                 onResetTrip = viewModel::resetTrip,
+                                onResetTripB = viewModel::resetTripB,
                                 onMediaPlayPause = viewModel::mediaPlayPause,
                                 onMediaNext = viewModel::mediaNext,
                                 onMediaPrevious = viewModel::mediaPrevious,
+                                onSkipToQueueItem = viewModel::skipToQueueItem,
                                 onOpenActiveMediaApp = viewModel::openActiveMediaApp,
                                 onOpenNotificationAccess = { viewModel.openNotificationAccessSettings(this@MainActivity) },
                                 onRequestLocationPermission = ::requestLocationPermissionIfNeeded,
                                 onOpenLocationSettings = { viewModel.openLocationSettings(this@MainActivity) },
                                 onLaunchTopwaySlot = viewModel::launchTopwaySlot,
+                                onRefreshWeather = viewModel::refreshWeather,
+                                onToggleNightDim = viewModel::toggleNightDim,
                             )
                             LauncherDestination.APP_DRAWER -> AppDrawerScreen(
                                 uiState = uiState,
@@ -137,28 +151,43 @@ class MainActivity : ComponentActivity() {
                                 onOpenNotificationAccess = { viewModel.openNotificationAccessSettings(this@MainActivity) },
                                 onOpenDefaultHomeSettings = { viewModel.openDefaultHomeSettings(this@MainActivity) },
                                 onOpenLocationSettings = { viewModel.openLocationSettings(this@MainActivity) },
+                                onSetSpeedWarningKmh = viewModel::setSpeedWarningKmh,
+                                onSetServiceIntervalKm = viewModel::setServiceIntervalKm,
+                                onSetAutoResumeMedia = viewModel::setAutoResumeMedia,
+                                onSetMcuBrightnessSync = viewModel::setMcuBrightnessSync,
+                                onSetDayBrightness = viewModel::setDayBrightness,
+                                onSetNightBrightness = viewModel::setNightBrightness,
+                                onResetTripB = viewModel::resetTripB,
+                                onOpenWriteSettings = { viewModel.openWriteSettings(this@MainActivity) },
                             )
                         }
                     }
                 }
 
-                when (uiState.preferences.dockPosition) {
-                    DockPosition.LEFT -> {
-                        Row(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-                            dockContent()
-                            mainBody(Modifier.weight(1f).fillMaxSize())
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(LocalHeadunitColors.current.background)
+                        .statusBarsPadding(),
+                ) {
+                    when (uiState.preferences.dockPosition) {
+                        DockPosition.LEFT -> {
+                            Row(modifier = Modifier.fillMaxSize()) {
+                                dockContent()
+                                mainBody(Modifier.weight(1f).fillMaxSize())
+                            }
                         }
-                    }
-                    DockPosition.RIGHT -> {
-                        Row(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-                            mainBody(Modifier.weight(1f).fillMaxSize())
-                            dockContent()
+                        DockPosition.RIGHT -> {
+                            Row(modifier = Modifier.fillMaxSize()) {
+                                mainBody(Modifier.weight(1f).fillMaxSize())
+                                dockContent()
+                            }
                         }
-                    }
-                    DockPosition.BOTTOM -> {
-                        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-                            mainBody(Modifier.weight(1f).fillMaxSize())
-                            dockContent()
+                        DockPosition.BOTTOM -> {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                mainBody(Modifier.weight(1f).fillMaxSize())
+                                dockContent()
+                            }
                         }
                     }
                 }
@@ -174,6 +203,11 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         viewModel.onStop()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        viewModel.onConfigurationChanged(newConfig)
     }
 
     private fun configureImmersiveWindow() {

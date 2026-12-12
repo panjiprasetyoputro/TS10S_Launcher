@@ -19,21 +19,28 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.BrightnessLow
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CastConnected
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.GpsOff
+import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -41,14 +48,21 @@ import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Thermostat
+import androidx.compose.material.icons.rounded.Thunderstorm
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.automirrored.rounded.ViewQuilt
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -82,6 +96,8 @@ import com.panji.headunitlauncher.data.telemetry.GpsTelemetryRepository
 import com.panji.headunitlauncher.data.telemetry.TelemetryState
 import com.panji.headunitlauncher.data.topway.ResolvedTopwaySlot
 import com.panji.headunitlauncher.data.topway.TopwaySlot
+import com.panji.headunitlauncher.data.weather.WeatherCondition
+import com.panji.headunitlauncher.data.weather.WeatherState
 import com.panji.headunitlauncher.ui.HeadunitUiState
 import com.panji.headunitlauncher.ui.theme.HeadunitRadii
 import com.panji.headunitlauncher.ui.theme.LocalHeadunitColors
@@ -95,18 +111,23 @@ fun DashboardScreen(
     uiState: HeadunitUiState,
     onToggleDashboardMode: (DashboardMode) -> Unit,
     onResetTrip: () -> Unit,
+    onResetTripB: () -> Unit,
     onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit,
     onMediaPrevious: () -> Unit,
+    onSkipToQueueItem: (Long) -> Unit,
     onOpenActiveMediaApp: () -> Unit,
     onOpenNotificationAccess: () -> Unit,
     onRequestLocationPermission: () -> Unit,
     onOpenLocationSettings: () -> Unit,
     onLaunchTopwaySlot: (TopwaySlot) -> Unit,
+    onRefreshWeather: () -> Unit,
+    onToggleNightDim: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalHeadunitColors.current
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var showWeatherDetail by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -125,7 +146,9 @@ fun DashboardScreen(
         StatusHeaderBar(
             nowMillis = nowMillis,
             telemetry = uiState.telemetry,
+            weather = uiState.weather,
             dashboardMode = uiState.preferences.dashboardMode,
+            isNightDimmed = uiState.isNightDimmed,
             onToggleMode = {
                 val next = if (uiState.preferences.dashboardMode == DashboardMode.ENTHUSIAST) {
                     DashboardMode.MINIMALIST
@@ -136,6 +159,11 @@ fun DashboardScreen(
             },
             onRequestLocationPermission = onRequestLocationPermission,
             onOpenLocationSettings = onOpenLocationSettings,
+            onOpenWeatherDetail = {
+                onRefreshWeather()
+                showWeatherDetail = true
+            },
+            onToggleNightDim = onToggleNightDim,
         )
 
         AnimatedContent(
@@ -148,6 +176,7 @@ fun DashboardScreen(
                     EnthusiastDashboardContent(
                         uiState = uiState,
                         onResetTrip = onResetTrip,
+                        onResetTripB = onResetTripB,
                         onMediaPlayPause = onMediaPlayPause,
                         onMediaNext = onMediaNext,
                         onMediaPrevious = onMediaPrevious,
@@ -162,6 +191,7 @@ fun DashboardScreen(
                         onMediaPlayPause = onMediaPlayPause,
                         onMediaNext = onMediaNext,
                         onMediaPrevious = onMediaPrevious,
+                        onSkipToQueueItem = onSkipToQueueItem,
                         onOpenActiveMediaApp = onOpenActiveMediaApp,
                         onOpenNotificationAccess = onOpenNotificationAccess,
                         onLaunchNav = { onLaunchTopwaySlot(TopwaySlot.NAVIGATION) },
@@ -170,16 +200,28 @@ fun DashboardScreen(
             }
         }
     }
+
+    if (showWeatherDetail) {
+        WeatherDetailDialog(
+            weather = uiState.weather,
+            onRefresh = onRefreshWeather,
+            onDismiss = { showWeatherDetail = false },
+        )
+    }
 }
 
 @Composable
 private fun StatusHeaderBar(
     nowMillis: Long,
     telemetry: TelemetryState,
+    weather: WeatherState,
     dashboardMode: DashboardMode,
+    isNightDimmed: Boolean,
     onToggleMode: () -> Unit,
     onRequestLocationPermission: () -> Unit,
     onOpenLocationSettings: () -> Unit,
+    onOpenWeatherDetail: () -> Unit,
+    onToggleNightDim: () -> Unit,
 ) {
     val colors = LocalHeadunitColors.current
     val context = LocalContext.current
@@ -197,11 +239,11 @@ private fun StatusHeaderBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp)
+            .height(56.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(colors.cardSurface)
             .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -242,7 +284,42 @@ private fun StatusHeaderBar(
             )
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            WeatherSummaryPill(
+                weather = weather,
+                onClick = onOpenWeatherDetail,
+                modifier = if (isNightDimmed) Modifier.alpha(0.32f) else Modifier,
+            )
+
+            Row(
+                modifier = Modifier
+                    .heightIn(min = 44.dp)
+                    .clip(RoundedCornerShape(HeadunitRadii.small))
+                    .background(if (isNightDimmed) colors.accentSoft else colors.cardSurfaceElevated)
+                    .border(
+                        0.75.dp,
+                        if (isNightDimmed) colors.accent.copy(alpha = 0.5f) else colors.cardBorder.copy(alpha = 0.55f),
+                        RoundedCornerShape(HeadunitRadii.small),
+                    )
+                    .clickable(role = Role.Button, onClick = onToggleNightDim)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.BrightnessLow,
+                    contentDescription = "Night Dim",
+                    tint = if (isNightDimmed) colors.accent else colors.secondaryText,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = if (isNightDimmed) "Dim ON" else "Dim",
+                    color = if (isNightDimmed) colors.accent else colors.secondaryText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+
             val (gpsIcon, gpsText, gpsColor) = when {
                 !hasLocPerm || telemetry.gpsStatus == GpsStatus.PERMISSION_DENIED ->
                     Triple(Icons.Rounded.GpsOff, "Izinkan GPS", colors.warning)
@@ -259,6 +336,7 @@ private fun StatusHeaderBar(
                 telemetry.gpsStatus == GpsStatus.DISABLED
             Row(
                 modifier = Modifier
+                    .heightIn(min = 44.dp)
                     .clip(RoundedCornerShape(HeadunitRadii.small))
                     .background(gpsColor.copy(alpha = 0.14f))
                     .clickable(enabled = gpsClickable, role = Role.Button) {
@@ -268,7 +346,7 @@ private fun StatusHeaderBar(
                             onOpenLocationSettings()
                         }
                     }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -278,11 +356,12 @@ private fun StatusHeaderBar(
 
             Row(
                 modifier = Modifier
+                    .heightIn(min = 44.dp)
                     .clip(RoundedCornerShape(HeadunitRadii.small))
                     .background(colors.accentSoft)
                     .border(0.75.dp, colors.accent.copy(alpha = 0.4f), RoundedCornerShape(HeadunitRadii.small))
                     .clickable(role = Role.Button, onClick = onToggleMode)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -299,9 +378,123 @@ private fun StatusHeaderBar(
 }
 
 @Composable
+private fun WeatherSummaryPill(
+    weather: WeatherState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalHeadunitColors.current
+    val icon = when (weather.condition) {
+        WeatherCondition.CLEAR -> if (weather.isDay) Icons.Rounded.WbSunny else Icons.Rounded.NightsStay
+        WeatherCondition.PARTLY_CLOUDY, WeatherCondition.CLOUDY, WeatherCondition.FOG -> Icons.Rounded.Cloud
+        WeatherCondition.DRIZZLE -> Icons.Rounded.Grain
+        WeatherCondition.RAIN -> Icons.Rounded.WaterDrop
+        WeatherCondition.STORM -> Icons.Rounded.Thunderstorm
+        WeatherCondition.UNKNOWN -> Icons.Rounded.Thermostat
+    }
+    val iconTint = when (weather.condition) {
+        WeatherCondition.CLEAR -> if (weather.isDay) colors.warning else colors.accent
+        WeatherCondition.RAIN, WeatherCondition.DRIZZLE -> colors.accent
+        WeatherCondition.STORM -> colors.danger
+        else -> colors.secondaryText
+    }
+    val label = if (weather.isAvailable && weather.temperatureCelsius != null) {
+        "${weather.temperatureCelsius}°C · ${weather.conditionLabel}"
+    } else {
+        "--° · Cuaca"
+    }
+
+    Row(
+        modifier = modifier
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(HeadunitRadii.small))
+            .background(colors.cardSurfaceElevated)
+            .border(0.75.dp, colors.cardBorder.copy(alpha = 0.55f), RoundedCornerShape(HeadunitRadii.small))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = weather.conditionLabel,
+            tint = iconTint,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = label,
+            color = colors.primaryText,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun WeatherDetailDialog(
+    weather: WeatherState,
+    onRefresh: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalHeadunitColors.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.cardSurfaceElevated,
+        titleContentColor = colors.primaryText,
+        textContentColor = colors.secondaryText,
+        title = {
+            Text(
+                text = if (weather.isAvailable && weather.temperatureCelsius != null) {
+                    "Cuaca Saat Ini • ${weather.temperatureCelsius}°C (${weather.conditionLabel})"
+                } else {
+                    "Cuaca Saat Ini"
+                },
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            if (!weather.isAvailable) {
+                Text(
+                    text = "Data cuaca belum tersedia. Pastikan GPS aktif dan head unit terhubung ke internet (hotspot/Wi-Fi).",
+                    fontSize = 14.sp,
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    weather.feelsLikeCelsius?.let {
+                        Text(text = "Terasa seperti: $it°C", fontSize = 14.sp, color = colors.primaryText)
+                    }
+                    weather.humidityPercent?.let {
+                        Text(text = "Kelembapan udara: $it%", fontSize = 14.sp, color = colors.primaryText)
+                    }
+                    weather.windSpeedKmh?.let {
+                        Text(text = "Kecepatan angin: $it km/h", fontSize = 14.sp, color = colors.primaryText)
+                    }
+                    weather.rainChancePercent?.let {
+                        Text(text = "Peluang hujan 3 jam ke depan: $it%", fontSize = 14.sp, color = colors.primaryText)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onRefresh) {
+                Text(text = "Refresh", color = colors.accent, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = "Tutup", color = colors.secondaryText)
+            }
+        },
+    )
+}
+
+@Composable
 private fun EnthusiastDashboardContent(
     uiState: HeadunitUiState,
     onResetTrip: () -> Unit,
+    onResetTripB: () -> Unit,
     onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit,
     onMediaPrevious: () -> Unit,
@@ -309,6 +502,7 @@ private fun EnthusiastDashboardContent(
     onOpenNotificationAccess: () -> Unit,
     onLaunchTopwaySlot: (TopwaySlot) -> Unit,
 ) {
+    val secondaryAlpha = if (uiState.isNightDimmed) 0.30f else 1f
     Row(
         modifier = Modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -326,6 +520,7 @@ private fun EnthusiastDashboardContent(
                     navigation = uiState.navigation,
                     telemetry = uiState.telemetry,
                     speedUnit = uiState.preferences.speedUnit,
+                    isNightDimmed = uiState.isNightDimmed,
                     onOpenMaps = { onLaunchTopwaySlot(TopwaySlot.NAVIGATION) },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -333,8 +528,13 @@ private fun EnthusiastDashboardContent(
                 SpeedometerCockpitCard(
                     telemetry = uiState.telemetry,
                     speedUnit = uiState.preferences.speedUnit,
+                    speedWarningKmh = uiState.preferences.speedWarningKmh,
+                    serviceIntervalKm = uiState.preferences.serviceIntervalKm,
+                    isNightDimmed = uiState.isNightDimmed,
                     onResetTrip = onResetTrip,
+                    onResetTripB = onResetTripB,
                     onLaunchNav = { onLaunchTopwaySlot(TopwaySlot.NAVIGATION) },
+                    onLaunchCamera = { onLaunchTopwaySlot(TopwaySlot.CAMERA_360) },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -344,7 +544,8 @@ private fun EnthusiastDashboardContent(
         Column(
             modifier = Modifier
                 .weight(0.48f)
-                .fillMaxHeight(),
+                .fillMaxHeight()
+                .alpha(secondaryAlpha),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             UniversalMediaCard(
@@ -376,6 +577,7 @@ private fun MinimalistDashboardContent(
     onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit,
     onMediaPrevious: () -> Unit,
+    onSkipToQueueItem: (Long) -> Unit,
     onOpenActiveMediaApp: () -> Unit,
     onOpenNotificationAccess: () -> Unit,
     onLaunchNav: () -> Unit,
@@ -383,6 +585,13 @@ private fun MinimalistDashboardContent(
     val colors = LocalHeadunitColors.current
     val useMiles = uiState.preferences.speedUnit == SpeedUnit.MPH
     val speed = GpsTelemetryRepository.convertSpeed(uiState.telemetry.speedKmh, useMiles)
+    val speedWarning = uiState.preferences.speedWarningKmh
+    val speedColor = when {
+        speedWarning > 0 && speed >= speedWarning + 15 -> colors.danger
+        speedWarning > 0 && speed >= speedWarning -> colors.warning
+        else -> colors.primaryText
+    }
+    val secondaryAlpha = if (uiState.isNightDimmed) 0.30f else 1f
 
     Row(
         modifier = Modifier.fillMaxSize(),
@@ -400,6 +609,7 @@ private fun MinimalistDashboardContent(
                     navigation = uiState.navigation,
                     telemetry = uiState.telemetry,
                     speedUnit = uiState.preferences.speedUnit,
+                    isNightDimmed = uiState.isNightDimmed,
                     onOpenMaps = onLaunchNav,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -411,29 +621,38 @@ private fun MinimalistDashboardContent(
                         .background(colors.cardSurface)
                         .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f), RoundedCornerShape(HeadunitRadii.large)),
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ertiga_2024_white),
-                        contentDescription = "Suzuki Ertiga 2024 Putih",
-                        contentScale = ContentScale.Crop,
+                    Box(
                         modifier = Modifier
                             .width(340.dp)
                             .height(210.dp)
                             .align(Alignment.BottomEnd)
-                            .padding(end = 12.dp, bottom = 18.dp)
-                            .clip(RoundedCornerShape(HeadunitRadii.medium))
-                            .alpha(if (colors.isDark) 0.92f else 0.20f),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.horizontalGradient(
-                                    0.0f to colors.cardSurface,
-                                    0.48f to colors.cardSurface.copy(alpha = 0.85f),
-                                    1.0f to Color.Transparent,
+                            .padding(end = 16.dp, bottom = 14.dp)
+                            .alpha(if (uiState.isNightDimmed) 0.20f else 1f),
+                    ) {
+                        val shadowColor = if (colors.isDark) Color.Black.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.16f)
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(34.dp)
+                                .align(Alignment.BottomCenter),
+                        ) {
+                            drawOval(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(shadowColor, Color.Transparent),
+                                    center = Offset(size.width * 0.5f, size.height * 0.55f),
+                                    radius = size.width * 0.48f,
                                 ),
-                            ),
-                    )
+                            )
+                        }
+                        Image(
+                            painter = painterResource(id = R.drawable.ertiga_2024_white),
+                            contentDescription = "Suzuki Ertiga 2024 Putih",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .alpha(if (colors.isDark) 0.95f else 0.92f),
+                        )
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -464,7 +683,7 @@ private fun MinimalistDashboardContent(
                         Column {
                             Text(
                                 text = speed.toString(),
-                                color = colors.primaryText,
+                                color = speedColor,
                                 fontSize = 112.sp,
                                 fontWeight = FontWeight.Bold,
                                 lineHeight = 112.sp,
@@ -491,11 +710,14 @@ private fun MinimalistDashboardContent(
             onPlayPause = onMediaPlayPause,
             onNext = onMediaNext,
             onPrevious = onMediaPrevious,
+            onSkipToQueueItem = onSkipToQueueItem,
             onOpenApp = onOpenActiveMediaApp,
             onEnableNotificationAccess = onOpenNotificationAccess,
+            showQueue = true,
             modifier = Modifier
                 .weight(0.48f)
-                .fillMaxHeight(),
+                .fillMaxHeight()
+                .alpha(secondaryAlpha),
         )
     }
 }
@@ -505,6 +727,7 @@ private fun ActiveNavigationPanel(
     navigation: NavigationUiState,
     telemetry: TelemetryState,
     speedUnit: SpeedUnit,
+    isNightDimmed: Boolean = false,
     onOpenMaps: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -512,18 +735,28 @@ private fun ActiveNavigationPanel(
     val useMiles = speedUnit == SpeedUnit.MPH
     val speed = GpsTelemetryRepository.convertSpeed(telemetry.speedKmh, useMiles)
 
-    Column(
+    Box(
         modifier = modifier
             .clip(RoundedCornerShape(HeadunitRadii.large))
-            .background(
-                Brush.verticalGradient(
-                    listOf(colors.cardSurfaceElevated, colors.cardSurface),
-                ),
-            )
+            .background(colors.cardSurface)
             .border(0.75.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(HeadunitRadii.large))
-            .padding(22.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+            .clickable(role = Role.Button, onClick = onOpenMaps),
     ) {
+        LiveMiniMapBackdrop(
+            latitude = telemetry.latitude,
+            longitude = telemetry.longitude,
+            bearingDegrees = telemetry.bearingDegrees,
+            isDark = colors.isDark,
+            isNightDimmed = isNightDimmed,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(22.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -548,10 +781,12 @@ private fun ActiveNavigationPanel(
 
             Box(
                 modifier = Modifier
+                    .heightIn(min = 44.dp)
                     .clip(RoundedCornerShape(HeadunitRadii.small))
                     .background(colors.accent)
                     .clickable(role = Role.Button, onClick = onOpenMaps)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = "Buka Peta Penuh",
@@ -631,7 +866,8 @@ private fun ActiveNavigationPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(HeadunitRadii.medium))
-                .background(colors.background.copy(alpha = 0.55f))
+                .background(colors.cardSurface.copy(alpha = 0.88f))
+                .border(0.75.dp, colors.cardBorder.copy(alpha = 0.55f), RoundedCornerShape(HeadunitRadii.medium))
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -657,6 +893,7 @@ private fun ActiveNavigationPanel(
                 fontWeight = FontWeight.Medium,
             )
         }
+        }
     }
 }
 
@@ -664,8 +901,13 @@ private fun ActiveNavigationPanel(
 private fun SpeedometerCockpitCard(
     telemetry: TelemetryState,
     speedUnit: SpeedUnit,
+    speedWarningKmh: Int,
+    serviceIntervalKm: Int,
+    isNightDimmed: Boolean,
     onResetTrip: () -> Unit,
+    onResetTripB: () -> Unit,
     onLaunchNav: () -> Unit,
+    onLaunchCamera: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalHeadunitColors.current
@@ -678,6 +920,18 @@ private fun SpeedometerCockpitCard(
         animationSpec = tween(durationMillis = 350),
         label = "SpeedSweep",
     )
+    var showTripB by remember { mutableStateOf(false) }
+
+    val activeSpeedColor = when {
+        speedWarningKmh > 0 && speed >= speedWarningKmh + 15 -> colors.danger
+        speedWarningKmh > 0 && speed >= speedWarningKmh -> colors.warning
+        else -> colors.primaryText
+    }
+    val activeArcColor = when {
+        speedWarningKmh > 0 && speed >= speedWarningKmh + 15 -> colors.danger
+        speedWarningKmh > 0 && speed >= speedWarningKmh -> colors.warning
+        else -> colors.accent
+    }
 
     Column(
         modifier = modifier
@@ -691,7 +945,7 @@ private fun SpeedometerCockpitCard(
             .padding(20.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        // Top Row: Compass + Quick Nav button
+        // Top Row: Compass + Quick Camera + Quick Nav
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -715,17 +969,36 @@ private fun SpeedometerCockpitCard(
             }
 
             Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.accentSoft)
-                    .border(0.75.dp, colors.accent.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
-                    .clickable(onClick = onLaunchNav)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(Icons.Rounded.Navigation, contentDescription = "Navigasi", tint = colors.accent, modifier = Modifier.size(18.dp))
-                Text(text = "Buka Navigasi", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.background.copy(alpha = 0.55f))
+                        .border(0.75.dp, colors.cardBorder.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                        .clickable(onClick = onLaunchCamera)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(Icons.Rounded.CameraAlt, contentDescription = "Kamera", tint = colors.primaryText, modifier = Modifier.size(16.dp))
+                    Text(text = "Kamera", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.accentSoft)
+                        .border(0.75.dp, colors.accent.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                        .clickable(onClick = onLaunchNav)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(Icons.Rounded.Navigation, contentDescription = "Navigasi", tint = colors.accent, modifier = Modifier.size(18.dp))
+                    Text(text = "Navigasi", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
 
@@ -736,19 +1009,38 @@ private fun SpeedometerCockpitCard(
                 .weight(1f),
             contentAlignment = Alignment.Center,
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.ertiga_2024_white),
-                contentDescription = "Suzuki Ertiga 2024 Putih",
-                contentScale = ContentScale.Crop,
+            Box(
                 modifier = Modifier
-                    .width(340.dp)
+                    .width(320.dp)
                     .height(190.dp)
                     .align(Alignment.BottomCenter)
-                    .clip(RoundedCornerShape(HeadunitRadii.medium))
-                    .alpha(if (colors.isDark) 0.28f else 0.14f),
-            )
+                    .alpha(if (isNightDimmed) 0.14f else 1f),
+            ) {
+                val shadowColor = if (colors.isDark) Color.Black.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.14f)
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(30.dp)
+                        .align(Alignment.BottomCenter),
+                ) {
+                    drawOval(
+                        brush = Brush.radialGradient(
+                            colors = listOf(shadowColor, Color.Transparent),
+                            center = Offset(size.width * 0.5f, size.height * 0.55f),
+                            radius = size.width * 0.46f,
+                        ),
+                    )
+                }
+                Image(
+                    painter = painterResource(id = R.drawable.ertiga_2024_white),
+                    contentDescription = "Suzuki Ertiga 2024 Putih",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(if (colors.isDark) 0.34f else 0.25f),
+                )
+            }
             val trackColor = colors.cardBorder
-            val accentColor = colors.accent
             Canvas(modifier = Modifier.size(250.dp)) {
                 val strokeWidth = 18.dp.toPx()
                 val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
@@ -767,9 +1059,9 @@ private fun SpeedometerCockpitCard(
                 drawArc(
                     brush = Brush.sweepGradient(
                         listOf(
-                            accentColor.copy(alpha = 0.45f),
-                            accentColor.copy(alpha = 0.8f),
-                            accentColor,
+                            activeArcColor.copy(alpha = 0.45f),
+                            activeArcColor.copy(alpha = 0.8f),
+                            activeArcColor,
                         ),
                     ),
                     startAngle = 135f,
@@ -784,7 +1076,7 @@ private fun SpeedometerCockpitCard(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = speed.toString(),
-                    color = colors.primaryText,
+                    color = activeSpeedColor,
                     fontSize = 82.sp,
                     fontWeight = FontWeight.Bold,
                     lineHeight = 82.sp,
@@ -799,7 +1091,13 @@ private fun SpeedometerCockpitCard(
             }
         }
 
-        // Bottom Telemetry Row
+        // Bottom Telemetry Row (Tap Trip A/B to toggle; badge when service is due)
+        val tripDistance = if (showTripB) telemetry.tripBDistanceMeters else telemetry.tripDistanceMeters
+        val tripDuration = if (showTripB) telemetry.tripBDurationSeconds else telemetry.tripDurationSeconds
+        val tripMax = if (showTripB) telemetry.tripBMaxSpeedKmh else telemetry.maxSpeedKmh
+        val tripBKm = telemetry.tripBDistanceMeters / 1000f
+        val serviceDueSoon = serviceIntervalKm > 0 && (serviceIntervalKm - tripBKm) <= 500f
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -809,17 +1107,38 @@ private fun SpeedometerCockpitCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            TelemetryStatItem(
-                label = "Jarak Trip",
-                value = GpsTelemetryRepository.formatTripDistance(telemetry.tripDistanceMeters, useMiles),
-            )
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { showTripB = !showTripB }
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                TelemetryStatItem(
+                    label = if (showTripB) "Trip B (Tap A)" else "Trip A (Tap B)",
+                    value = GpsTelemetryRepository.formatTripDistance(tripDistance, useMiles),
+                )
+                if (serviceDueSoon) {
+                    Text(
+                        text = "Servis",
+                        color = colors.warning,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(colors.warning.copy(alpha = 0.16f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
             TelemetryStatItem(
                 label = "Durasi",
-                value = GpsTelemetryRepository.formatDuration(telemetry.tripDurationSeconds),
+                value = GpsTelemetryRepository.formatDuration(tripDuration),
             )
             TelemetryStatItem(
                 label = "Maks",
-                value = "${GpsTelemetryRepository.convertSpeed(telemetry.maxSpeedKmh, useMiles)} ${speedUnit.label}",
+                value = "${GpsTelemetryRepository.convertSpeed(tripMax, useMiles)} ${speedUnit.label}",
             )
             Box(
                 modifier = Modifier
@@ -827,12 +1146,12 @@ private fun SpeedometerCockpitCard(
                     .clip(CircleShape)
                     .background(colors.cardSurfaceElevated)
                     .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f), CircleShape)
-                    .clickable(onClick = onResetTrip),
+                    .clickable(onClick = { if (showTripB) onResetTripB() else onResetTrip() }),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
-                    contentDescription = "Reset Trip",
+                    contentDescription = if (showTripB) "Reset Trip B" else "Reset Trip A",
                     tint = colors.secondaryText,
                     modifier = Modifier.size(18.dp),
                 )
@@ -859,6 +1178,8 @@ private fun UniversalMediaCard(
     onOpenApp: () -> Unit,
     onEnableNotificationAccess: () -> Unit,
     modifier: Modifier = Modifier,
+    showQueue: Boolean = false,
+    onSkipToQueueItem: (Long) -> Unit = {},
 ) {
     val colors = LocalHeadunitColors.current
     val shape = RoundedCornerShape(24.dp)
@@ -867,7 +1188,8 @@ private fun UniversalMediaCard(
         modifier = modifier
             .clip(shape)
             .background(colors.cardSurface)
-            .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f), shape),
+            .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f), shape)
+            .clickable(enabled = media.hasNotificationAccess && media.isActive, onClick = onOpenApp),
     ) {
         if (media.artwork != null) {
             Image(
@@ -934,9 +1256,7 @@ private fun UniversalMediaCard(
                 }
             } else {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = media.isActive, onClick = onOpenApp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
@@ -983,6 +1303,104 @@ private fun UniversalMediaCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                }
+
+                if (showQueue) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.background.copy(alpha = 0.42f))
+                            .border(0.75.dp, colors.cardBorder.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "DAFTAR PUTAR",
+                                color = colors.secondaryText,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp,
+                            )
+                            if (media.isActive) {
+                                Text(
+                                    text = "Ketuk untuk buka",
+                                    color = colors.accent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+
+                        if (media.queue.isEmpty()) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                Text(
+                                    text = if (media.isActive) {
+                                        "Antrean putar belum dikirim oleh aplikasi pemutar. Ketuk kartu ini untuk membuka aplikasi."
+                                    } else {
+                                        "Putar playlist di Spotify untuk melihat daftar lagu berikutnya di sini."
+                                    },
+                                    color = colors.secondaryText,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                items(media.queue, key = { it.queueId }) { item ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(colors.cardSurfaceElevated.copy(alpha = 0.65f))
+                                            .clickable { onSkipToQueueItem(item.queueId) }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.MusicNote,
+                                            contentDescription = null,
+                                            tint = colors.accent,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = item.title,
+                                                color = colors.primaryText,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            if (item.subtitle.isNotBlank()) {
+                                                Text(
+                                                    text = item.subtitle,
+                                                    color = colors.secondaryText,
+                                                    fontSize = 11.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

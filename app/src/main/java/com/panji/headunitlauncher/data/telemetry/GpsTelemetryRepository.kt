@@ -29,6 +29,82 @@ enum class GpsStatus {
     LOCKED,
 }
 
+data class TripMemorySnapshot(
+    val tripADistanceMeters: Float = 0f,
+    val tripADurationSeconds: Long = 0L,
+    val tripAMaxSpeedKmh: Float = 0f,
+    val tripBDistanceMeters: Float = 0f,
+    val tripBDurationSeconds: Long = 0L,
+    val tripBMaxSpeedKmh: Float = 0f,
+)
+
+interface TripMemoryStore {
+    fun load(): TripMemorySnapshot
+    fun save(snapshot: TripMemorySnapshot)
+    fun clearTripA()
+    fun clearTripB()
+}
+
+class SharedPreferencesTripMemoryStore(context: Context) : TripMemoryStore {
+    private val prefs = context.getSharedPreferences("trip_memory_prefs", Context.MODE_PRIVATE)
+
+    override fun load(): TripMemorySnapshot {
+        val legacyDist = prefs.getFloat(KEY_LEGACY_DISTANCE, 0f).coerceAtLeast(0f)
+        val legacyDur = prefs.getLong(KEY_LEGACY_DURATION, 0L).coerceAtLeast(0L)
+        val legacyMax = prefs.getFloat(KEY_LEGACY_MAX_SPEED, 0f).coerceAtLeast(0f)
+        return TripMemorySnapshot(
+            tripADistanceMeters = prefs.getFloat(KEY_A_DISTANCE, legacyDist).coerceAtLeast(0f),
+            tripADurationSeconds = prefs.getLong(KEY_A_DURATION, legacyDur).coerceAtLeast(0L),
+            tripAMaxSpeedKmh = prefs.getFloat(KEY_A_MAX_SPEED, legacyMax).coerceAtLeast(0f),
+            tripBDistanceMeters = prefs.getFloat(KEY_B_DISTANCE, legacyDist).coerceAtLeast(0f),
+            tripBDurationSeconds = prefs.getLong(KEY_B_DURATION, legacyDur).coerceAtLeast(0L),
+            tripBMaxSpeedKmh = prefs.getFloat(KEY_B_MAX_SPEED, legacyMax).coerceAtLeast(0f),
+        )
+    }
+
+    override fun save(snapshot: TripMemorySnapshot) {
+        prefs.edit()
+            .putFloat(KEY_A_DISTANCE, snapshot.tripADistanceMeters)
+            .putLong(KEY_A_DURATION, snapshot.tripADurationSeconds)
+            .putFloat(KEY_A_MAX_SPEED, snapshot.tripAMaxSpeedKmh)
+            .putFloat(KEY_B_DISTANCE, snapshot.tripBDistanceMeters)
+            .putLong(KEY_B_DURATION, snapshot.tripBDurationSeconds)
+            .putFloat(KEY_B_MAX_SPEED, snapshot.tripBMaxSpeedKmh)
+            .apply()
+    }
+
+    override fun clearTripA() {
+        prefs.edit()
+            .putFloat(KEY_A_DISTANCE, 0f)
+            .putLong(KEY_A_DURATION, 0L)
+            .putFloat(KEY_A_MAX_SPEED, 0f)
+            .remove(KEY_LEGACY_DISTANCE)
+            .remove(KEY_LEGACY_DURATION)
+            .remove(KEY_LEGACY_MAX_SPEED)
+            .apply()
+    }
+
+    override fun clearTripB() {
+        prefs.edit()
+            .putFloat(KEY_B_DISTANCE, 0f)
+            .putLong(KEY_B_DURATION, 0L)
+            .putFloat(KEY_B_MAX_SPEED, 0f)
+            .apply()
+    }
+
+    private companion object {
+        const val KEY_LEGACY_DISTANCE = "trip_distance_meters"
+        const val KEY_LEGACY_DURATION = "trip_duration_seconds"
+        const val KEY_LEGACY_MAX_SPEED = "trip_max_speed_kmh"
+        const val KEY_A_DISTANCE = "trip_a_distance_meters"
+        const val KEY_A_DURATION = "trip_a_duration_seconds"
+        const val KEY_A_MAX_SPEED = "trip_a_max_speed_kmh"
+        const val KEY_B_DISTANCE = "trip_b_distance_meters"
+        const val KEY_B_DURATION = "trip_b_duration_seconds"
+        const val KEY_B_MAX_SPEED = "trip_b_max_speed_kmh"
+    }
+}
+
 data class TelemetryState(
     val speedKmh: Float = 0f,
     val maxSpeedKmh: Float = 0f,
@@ -36,21 +112,41 @@ data class TelemetryState(
     val compassCardinal: String = "N",
     val tripDistanceMeters: Float = 0f,
     val tripDurationSeconds: Long = 0L,
+    val tripBDistanceMeters: Float = 0f,
+    val tripBDurationSeconds: Long = 0L,
+    val tripBMaxSpeedKmh: Float = 0f,
     val gpsStatus: GpsStatus = GpsStatus.SEARCHING,
     val accuracyMeters: Float? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )
 
-class GpsTelemetryRepository(private val context: Context) {
+class GpsTelemetryRepository(
+    private val context: Context,
+    private val tripMemoryStore: TripMemoryStore = SharedPreferencesTripMemoryStore(context),
+) {
 
     private val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private val _telemetry = MutableStateFlow(TelemetryState())
+    private val initialTrip = tripMemoryStore.load()
+    private val _telemetry = MutableStateFlow(
+        TelemetryState(
+            tripDistanceMeters = initialTrip.tripADistanceMeters,
+            tripDurationSeconds = initialTrip.tripADurationSeconds,
+            maxSpeedKmh = initialTrip.tripAMaxSpeedKmh,
+            tripBDistanceMeters = initialTrip.tripBDistanceMeters,
+            tripBDurationSeconds = initialTrip.tripBDurationSeconds,
+            tripBMaxSpeedKmh = initialTrip.tripBMaxSpeedKmh,
+        ),
+    )
     val telemetry: StateFlow<TelemetryState> = _telemetry.asStateFlow()
 
     private var lastValidLocation: Location? = null
     private var isListening = false
     private var tripTimerJob: Job? = null
+    private var baseTripADurationSeconds: Long = initialTrip.tripADurationSeconds
+    private var baseTripBDurationSeconds: Long = initialTrip.tripBDurationSeconds
     private var tripStartMillis: Long = System.currentTimeMillis()
 
     private val locationListener = object : LocationListener {
@@ -101,6 +197,7 @@ class GpsTelemetryRepository(private val context: Context) {
             isListening = true
         }
 
+        tripStartMillis = System.currentTimeMillis()
         startTripTimer()
     }
 
@@ -111,9 +208,16 @@ class GpsTelemetryRepository(private val context: Context) {
         }
         tripTimerJob?.cancel()
         tripTimerJob = null
+        baseTripADurationSeconds = _telemetry.value.tripDurationSeconds
+        baseTripBDurationSeconds = _telemetry.value.tripBDurationSeconds
+        tripStartMillis = System.currentTimeMillis()
+        lastValidLocation = null
+        persistTripMemory()
     }
 
     fun resetTrip() {
+        baseTripADurationSeconds = 0L
+        baseTripBDurationSeconds = _telemetry.value.tripBDurationSeconds
         tripStartMillis = System.currentTimeMillis()
         lastValidLocation = null
         _telemetry.update {
@@ -123,14 +227,56 @@ class GpsTelemetryRepository(private val context: Context) {
                 tripDurationSeconds = 0L,
             )
         }
+        tripMemoryStore.clearTripA()
+    }
+
+    fun resetTripB() {
+        baseTripADurationSeconds = _telemetry.value.tripDurationSeconds
+        baseTripBDurationSeconds = 0L
+        tripStartMillis = System.currentTimeMillis()
+        lastValidLocation = null
+        _telemetry.update {
+            it.copy(
+                tripBDistanceMeters = 0f,
+                tripBMaxSpeedKmh = 0f,
+                tripBDurationSeconds = 0L,
+            )
+        }
+        tripMemoryStore.clearTripB()
+    }
+
+    private fun persistTripMemory() {
+        val state = _telemetry.value
+        tripMemoryStore.save(
+            TripMemorySnapshot(
+                tripADistanceMeters = state.tripDistanceMeters,
+                tripADurationSeconds = state.tripDurationSeconds,
+                tripAMaxSpeedKmh = state.maxSpeedKmh,
+                tripBDistanceMeters = state.tripBDistanceMeters,
+                tripBDurationSeconds = state.tripBDurationSeconds,
+                tripBMaxSpeedKmh = state.tripBMaxSpeedKmh,
+            ),
+        )
     }
 
     private fun startTripTimer() {
         tripTimerJob?.cancel()
         tripTimerJob = scope.launch {
+            var tickCount = 0
             while (true) {
                 val elapsedSec = ((System.currentTimeMillis() - tripStartMillis) / 1000L).coerceAtLeast(0L)
-                _telemetry.update { it.copy(tripDurationSeconds = elapsedSec) }
+                val totalA = baseTripADurationSeconds + elapsedSec
+                val totalB = baseTripBDurationSeconds + elapsedSec
+                _telemetry.update {
+                    it.copy(
+                        tripDurationSeconds = totalA,
+                        tripBDurationSeconds = totalB,
+                    )
+                }
+                tickCount++
+                if (tickCount % 5 == 0) {
+                    persistTripMemory()
+                }
                 delay(1000L)
             }
         }
@@ -162,8 +308,12 @@ class GpsTelemetryRepository(private val context: Context) {
                 bearingDegrees = bearing,
                 compassCardinal = bearingToCardinal(bearing),
                 tripDistanceMeters = state.tripDistanceMeters + addedDistance,
+                tripBDistanceMeters = state.tripBDistanceMeters + addedDistance,
+                tripBMaxSpeedKmh = maxOf(state.tripBMaxSpeedKmh, smoothedSpeed),
                 gpsStatus = GpsStatus.LOCKED,
                 accuracyMeters = accuracy,
+                latitude = location.latitude,
+                longitude = location.longitude,
             )
         }
     }
