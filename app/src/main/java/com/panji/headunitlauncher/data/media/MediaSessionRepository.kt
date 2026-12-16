@@ -4,12 +4,15 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.SystemClock
 import android.provider.Settings
+import android.view.KeyEvent
 import com.panji.headunitlauncher.media.HeadunitNotificationListenerService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -122,18 +125,33 @@ class MediaSessionRepository(private val context: Context) {
         val controller = activeController ?: run {
             refreshSessions()
             activeController
-        } ?: return
-        val state = controller.playbackState?.state
-        if (state != PlaybackState.STATE_PLAYING) {
-            runCatching { controller.transportControls.play() }
+        }
+        if (controller != null) {
+            val state = controller.playbackState?.state
+            if (state != PlaybackState.STATE_PLAYING) {
+                runCatching { controller.transportControls.play() }
+            }
+            return
+        }
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val now = SystemClock.uptimeMillis()
+        runCatching {
+            audioManager.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY, 0))
+            audioManager.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY, 0))
         }
     }
 
     fun openActiveMediaApp() {
-        val pkg = _mediaState.value.packageName ?: return
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return
-        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { context.startActivity(launchIntent) }
+        val candidates = listOfNotNull(
+            _mediaState.value.packageName,
+            "com.spotify.music",
+            "com.google.android.apps.youtube.music",
+        )
+        for (pkg in candidates) {
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg) ?: continue
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { context.startActivity(launchIntent) }.isSuccess) return
+        }
     }
 
     fun checkNotificationAccess(): Boolean {

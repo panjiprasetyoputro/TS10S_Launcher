@@ -71,11 +71,11 @@ fun QuickDock(
 
     val containerModifier = if (isVertical) {
         modifier
-            .width(106.dp)
+            .width(100.dp)
             .fillMaxHeight()
             .background(colors.dockBackground)
             .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f))
-            .padding(vertical = 12.dp, horizontal = 10.dp)
+            .padding(vertical = 10.dp, horizontal = 10.dp)
     } else {
         modifier
             .fillMaxWidth()
@@ -101,10 +101,10 @@ fun QuickDock(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(vertical = 8.dp)
+                    .padding(vertical = 6.dp)
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 dockTopwaySlots.forEach { slot ->
                     val (icon, defaultLabel) = slotIconAndLabel(slot)
@@ -128,7 +128,7 @@ fun QuickDock(
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 DockActionButton(
                     icon = Icons.Rounded.Apps,
@@ -138,7 +138,7 @@ fun QuickDock(
                 )
                 DockActionButton(
                     icon = Icons.Rounded.Settings,
-                    label = "Set",
+                    label = "Atur",
                     selected = currentDestination == LauncherDestination.SETTINGS,
                     onClick = { onNavigate(LauncherDestination.SETTINGS) },
                 )
@@ -197,7 +197,7 @@ fun QuickDock(
                 )
                 DockActionButton(
                     icon = Icons.Rounded.Settings,
-                    label = "Set",
+                    label = "Atur",
                     selected = currentDestination == LauncherDestination.SETTINGS,
                     onClick = { onNavigate(LauncherDestination.SETTINGS) },
                 )
@@ -230,12 +230,12 @@ private fun DockActionButton(
 
     Column(
         modifier = Modifier
-            .size(78.dp)
+            .size(72.dp)
             .clip(shape)
             .background(bg)
             .border(0.75.dp, borderColor, shape)
             .clickable(role = Role.Tab, onClick = onClick)
-            .padding(8.dp),
+            .padding(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -301,12 +301,12 @@ private fun PinnedAppDockButton(
 
     Column(
         modifier = Modifier
-            .size(78.dp)
+            .size(72.dp)
             .clip(shape)
             .background(colors.cardSurface)
             .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f), shape)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(8.dp),
+            .padding(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

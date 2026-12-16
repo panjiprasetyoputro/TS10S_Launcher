@@ -1340,19 +1340,54 @@ private fun UniversalMediaCard(
                         }
 
                         if (media.queue.isEmpty()) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.CenterStart,
-                            ) {
-                                Text(
-                                    text = if (media.isActive) {
-                                        "Antrean putar belum dikirim oleh aplikasi pemutar. Ketuk kartu ini untuk membuka aplikasi."
-                                    } else {
-                                        "Putar playlist di Spotify untuk melihat daftar lagu berikutnya di sini."
-                                    },
-                                    color = colors.secondaryText,
-                                    fontSize = 12.sp,
-                                )
+                            if (media.isActive) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    Text(
+                                        text = "Antrean putar belum dikirim oleh aplikasi pemutar. Ketuk kartu ini untuk membuka aplikasi.",
+                                        color = colors.secondaryText,
+                                        fontSize = 12.sp,
+                                    )
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.Center,
+                                    horizontalAlignment = Alignment.Start,
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .heightIn(min = 44.dp)
+                                            .clip(RoundedCornerShape(HeadunitRadii.small))
+                                            .background(colors.accentSoft)
+                                            .border(0.75.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(HeadunitRadii.small))
+                                            .clickable(role = Role.Button, onClick = onOpenApp)
+                                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.MusicNote,
+                                            contentDescription = null,
+                                            tint = colors.accent,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text(
+                                            text = "Buka Spotify / Pemutar",
+                                            color = colors.accent,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = "Putar lagu untuk melihat daftar antrean berikutnya di sini.",
+                                        color = colors.secondaryText,
+                                        fontSize = 12.sp,
+                                    )
+                                }
                             }
                         } else {
                             LazyColumn(
