@@ -21,29 +21,31 @@ Inspired by modern automotive cockpit ergonomics (DUDU Auto UI), the launcher ru
 ## Key Features
 
 ### 1. Dual Driving Dashboard Modes
-- **Enthusiast Mode**: Animated GPS speedometer arc gauge, compass heading (`N`, `NE`, `E`, ...), trip telemetry (distance, duration, max speed, reset), Universal Media Controller, and 6-tile **Topway TS10S Quick Hub**.
-- **Minimalist Mode**: Distraction-free night driving layout with large digital speed readout, clock, **Suzuki Ertiga 2024 (White)** visual overlay, and media card.
-- **Status Header Bar**: Live clock, date, clickable GPS status indicator (`GPS Locked` / `Mencari GPS` / `GPS Off` -> opens Location Settings), mode switcher, and **Suzuki Ertiga** emblem badge.
+- **Enthusiast Mode**: Animated GPS speedometer arc gauge, compass heading (`N`, `NE`, `E`, ...), **Dual Trip Memory (Trip A & Trip B)** persistent across ACC off/on, Suzuki Ertiga service interval reminder, quick **Kamera** & **Navigasi** buttons, speed warning threshold, Universal Media Controller, and 6-tile **Topway TS10S Quick Hub**.
+- **Minimalist Mode**: Distraction-free driving layout with large digital speed readout, transparent **Suzuki Ertiga 2024 (White)** `.png` visual with soft ground shadow, tap-to-open active media player, and live **Spotify / MediaController queue list**.
+- **Status Header Bar**: Live clock, date, **Weather Summary Pill** (Open-Meteo current weather + tap for 3h rain/wind/humidity dialog), **Highway Night Dim** (`Dim`), clickable GPS status indicator (`GPS Locked` / `Mencari GPS` / `GPS Off`), mode switcher, and **Suzuki Ertiga** emblem badge. All header buttons meet `≥ 44dp` touch targets.
 
-### 2. Automatic Google Maps / Waze Navigation Overlay
+### 2. Automatic Google Maps / Waze Navigation Overlay & Live Mini-Map
 - Uses `NotificationListenerService` (`HeadunitNotificationListenerService`) to detect active ongoing turn-by-turn navigation notifications from **Google Maps** (`com.google.android.apps.maps`) and **Waze** (`com.waze`).
-- Automatically switches the driving panel to **`ActiveNavigationPanel`** (turn-by-turn maneuver icon, street instruction, ETA/distance, compact live speed, and **Buka Peta Penuh** button) when a route starts, and automatically reverts to the Speedometer + Ertiga view when navigation ends.
+- Automatically switches the driving panel to **`ActiveNavigationPanel`** with a **`LiveMiniMapBackdrop`** (live CartoDB road tiles matching Light/Dark theme, GPS position & heading arrow, offline/GPS status hint, turn-by-turn maneuver icon, street instruction, ETA/distance, high-contrast telemetry bar, and **Buka Peta Penuh** button).
 
-### 3. Universal Media Controller
+### 3. Universal Media Controller & Queue
 - Powered by Android `MediaSessionManager` + `NotificationListenerService`.
-- Monitors all active media sessions simultaneously, filters out Topway's idle Bluetooth stub (`com.tw.bt` / `com.tw.music` `"Unknown"`), and syncs with **Spotify**, **YouTube Music**, and other players (title, artist, blurred/scrimmed album art, progress bar, Play/Pause/Prev/Next).
+- Filters out Topway's idle Bluetooth stub (`com.tw.bt` / `com.tw.music` `"Unknown"`), syncs with **Spotify**, **YouTube Music**, and other players (title, artist, album art, progress bar, Play/Pause/Prev/Next, **tap-to-open active player**, **live queue list** in Minimalist mode, and optional **Auto-Resume Media** on ACC On).
 
 ### 4. Customizable Quick Dock & Monotone App Icons
 - Dock position configurable in Settings: **Right** (default), **Left**, or **Bottom**.
 - Toggleable Topway shortcuts (`Navigasi`, `Radio FM`, `Bluetooth`, `DSP / EQ`, `ZLink / CarPlay`, `Kamera 360 / AVIN`) plus up to **6 pinned third-party apps**.
-- Pinned app icons are rendered with a **monotone color-matrix filter** matched to the active accent palette, with app labels displayed automatically.
+- Pinned app icons are lazy-loaded via `AppIconCache` (`LruCache`) and rendered with a **theme-aware monotone color-matrix filter** so both dark and light app icons stay legible in Dark and Light modes.
 
 ### 5. Topway TS10S Hardware Integration
 - Auto-discovers native Topway packages (`com.tw.radio`, `com.tw.bt`, `com.tw.eq`, `com.tw.rightview`, `com.tw.reverse`, `com.tw.auxin`, `com.tw.car`, `com.ts.MainUI`, `com.zjinnova.zlink`, `NavRadio+`).
+- **Auto MCU Headlight Theme & Brightness Sync**: Listens to Topway MCU `ILL` (headlight) signals to switch between Day and Night themes automatically, with optional Day/Night screen brightness sync (`WRITE_SETTINGS`).
 - Built-in **Topway App & Activity Mapper** in Settings (including exported sub-activity discovery for monolithic APKs like `com.ts.MainUI`) automatically updates custom app names on Quick Hub and Quick Dock.
 
-### 6. Theme Engine & Typography
-- **Pitch-black `#000000`** Dark Mode for QLED night driving, **Light Mode** with WCAG AA-adjusted accent contrast, and **Auto (Time-based)** switching.
+### 6. Theme Engine, Dynamic Status Bar & Typography
+- **Pitch-black `#000000`** Dark Mode for QLED night driving, **Light Mode** with WCAG AA-adjusted accent contrast, **Auto (MCU)**, and **Auto (Time-based)** switching.
+- **Dynamic Status & Navigation Bar**: System status bar background and icon appearance (`isAppearanceLightStatusBars`) automatically follow the active Dark/Light theme.
 - 5 accent color presets: `Electric Cyan`, `EV Emerald`, `Sport Amber`, `Crimson Red`, and `Pure White`.
 - Bundled **Plus Jakarta Sans** (`Regular`, `Medium`, `SemiBold`, `Bold`) with tabular numerals (`tnum`).
 
@@ -57,22 +59,26 @@ flowchart TB
         Dock["QuickDock (Right / Left / Bottom)"]
         Dash["DashboardScreen (Enthusiast / Minimalist / Active Nav)"]
         Drawer["AppDrawerScreen (5-Column Grid, Search, Favorites, Hidden)"]
-        Settings["SettingsScreen (Layout, Theme, Dock Apps, Topway Mapper)"]
+        Settings["SettingsScreen (Layout, Theme, MCU Sync, Dock Apps, Topway Mapper)"]
     end
 
     VM["HeadunitViewModel (StateFlow)"]
 
     subgraph Data["Data & System Repositories"]
-        Gps["GpsTelemetryRepository (LocationManager.GPS_PROVIDER)"]
-        Media["MediaSessionRepository (MediaSessionManager)"]
+        Gps["GpsTelemetryRepository (GPS + Persistent Trip A/B)"]
+        Weather["WeatherRepository (Open-Meteo + Cache)"]
+        Mcu["McuIlluminationRepository (Topway Headlight ILL)"]
+        Media["MediaSessionRepository (MediaSessionManager + Queue)"]
         Nav["NavigationStateRepository (Maps / Waze Notifications)"]
-        Apps["InstalledAppsRepository (PackageManager + QUERY_ALL_PACKAGES)"]
+        Apps["InstalledAppsRepository (PackageManager + AppIconCache)"]
         Topway["TopwayAppRegistry (com.tw.* / com.ts.* / Overrides)"]
         Prefs["LauncherPreferencesRepository (DataStore Preferences)"]
     end
 
     UI --> VM
     VM --> Gps
+    VM --> Weather
+    VM --> Mcu
     VM --> Media
     VM --> Nav
     VM --> Apps
@@ -82,16 +88,17 @@ flowchart TB
 
 ### Project Structure
 ```text
+├── CHANGELOG.md                               # Release history (v1.0.0, v1.1.0)
 ├── DESIGN.md                                  # Design direction, dials (ENERGY/RHYTHM/MOTION), color & radii specs
 ├── anti-slop/audit-001-2026-12-06.md          # UI accessibility & quality audit report
 ├── app/src/main/
 │   ├── AndroidManifest.xml                    # HOME launcher intent-filter, permissions, NotificationListener
 │   ├── res/
 │   │   ├── drawable/ic_suzuki_emblem.xml      # Official Suzuki "S" vector emblem
-│   │   ├── drawable-nodpi/ertiga_2024_white.jpg
+│   │   ├── drawable-nodpi/ertiga_2024_white.png # Transparent white 2024 Suzuki Ertiga visual
 │   │   └── font/plus_jakarta_sans_*.ttf       # Bundled Plus Jakarta Sans font family
 │   └── java/com/panji/headunitlauncher/
-│       ├── MainActivity.kt                    # Immersive window (status bar kept visible), navigation shell
+│       ├── MainActivity.kt                    # Immersive window, theme-synced status bar, navigation shell
 │       ├── HeadunitLauncherApp.kt             # App-level dependency container
 │       ├── data/
 │       │   ├── apps/InstalledAppsRepository.kt
@@ -99,17 +106,19 @@ flowchart TB
 │       │   ├── navigation/NavigationStateRepository.kt
 │       │   ├── prefs/LauncherPreferencesRepository.kt
 │       │   ├── telemetry/GpsTelemetryRepository.kt
-│       │   └── topway/{TopwayAppRegistry,TopwaySlot}.kt
+│       │   ├── theme/McuIlluminationRepository.kt
+│       │   ├── topway/{TopwayAppRegistry,TopwaySlot}.kt
+│       │   └── weather/WeatherRepository.kt
 │       ├── media/HeadunitNotificationListenerService.kt
 │       └── ui/
 │           ├── HeadunitViewModel.kt
 │           ├── components/QuickDock.kt
-│           ├── dashboard/DashboardScreen.kt
+│           ├── dashboard/{DashboardScreen,LiveMiniMapBackdrop}.kt
 │           ├── drawer/AppDrawerScreen.kt
 │           ├── settings/SettingsScreen.kt
 │           └── theme/Theme.kt
 └── app/src/test/java/com/panji/headunitlauncher/
-    └── data/                                  # Unit tests for GPS, MediaSession, Navigation, Topway
+    └── data/                                  # Unit tests for GPS, MediaSession, Navigation, Topway, Weather
 ```
 
 ---
@@ -132,7 +141,7 @@ flowchart TB
 ```
 
 ### 2. Build Debug / Release APK
-Prebuilt signed Release APK is available at [`releases/TS10S_Launcher-v1.0.0.apk`](releases/TS10S_Launcher-v1.0.0.apk).
+Prebuilt signed Release APK is available at [`releases/TS10S_Launcher-v.1.1.0.apk`](releases/TS10S_Launcher-v.1.1.0.apk).
 
 ```bash
 ./gradlew assembleRelease
@@ -142,7 +151,7 @@ Prebuilt signed Release APK is available at [`releases/TS10S_Launcher-v1.0.0.apk
 ### 3. Install to Topway TS10S via ADB
 For Wireless ADB, `--no-streaming` is recommended for reliability:
 ```bash
-adb install --no-streaming -r -g releases/TS10S_Launcher-v1.0.0.apk
+adb install --no-streaming -r -g releases/TS10S_Launcher-v.1.1.0.apk
 ```
 
 ### 4. Post-Install Setup on Head Unit
@@ -159,5 +168,6 @@ adb install --no-streaming -r -g releases/TS10S_Launcher-v1.0.0.apk
 ---
 
 ## Related Documentation
+- [CHANGELOG.md](CHANGELOG.md) — Version history and feature release notes.
 - [DESIGN.md](DESIGN.md) — Visual identity, color contrast decisions, typography, and radius tokens.
 - [anti-slop/audit-001-2026-12-06.md](anti-slop/audit-001-2026-12-06.md) — UI & accessibility audit findings and resolutions.
