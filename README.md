@@ -171,3 +171,9 @@ adb install --no-streaming -r -g releases/TS10S_Launcher-v.1.1.0.apk
 - [CHANGELOG.md](CHANGELOG.md) — Version history and feature release notes.
 - [DESIGN.md](DESIGN.md) — Visual identity, color contrast decisions, typography, and radius tokens.
 - [anti-slop/audit-001-2026-12-06.md](anti-slop/audit-001-2026-12-06.md) — UI & accessibility audit findings and resolutions.
+
+---
+
+## Contributors
+- **Panji Prasetyo Putro** ([@panjiprasetyoputro](https://github.com/panjiprasetyoputro)) — Project Owner, Product Direction & Hardware Verification (Topway TS10S / Suzuki Ertiga 2024)
+- **Antigravity (Google DeepMind)** — AI Engineering Assistant (Architecture, Jetpack Compose UI, Topway MCU/Media/Weather/Mini-Map Integration & UI Audits)
