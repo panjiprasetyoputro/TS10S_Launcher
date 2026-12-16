@@ -22,7 +22,7 @@ Inspired by modern automotive cockpit ergonomics (DUDU Auto UI), the launcher ru
 
 ### 1. Dual Driving Dashboard Modes
 - **Enthusiast Mode**: Animated GPS speedometer arc gauge, compass heading (`N`, `NE`, `E`, ...), **Dual Trip Memory (Trip A & Trip B)** persistent across ACC off/on, Suzuki Ertiga service interval reminder, quick **Kamera** & **Navigasi** buttons, speed warning threshold, Universal Media Controller, and 6-tile **Topway TS10S Quick Hub**.
-- **Minimalist Mode**: Distraction-free driving layout with large digital speed readout, transparent **Suzuki Ertiga 2024 (White)** `.png` visual with soft ground shadow, tap-to-open active media player, and live **Spotify / MediaController queue list**.
+- **Minimalist Mode**: Distraction-free driving layout with large digital speed readout, transparent **Suzuki Ertiga 2024 (White)** `.png` visual with soft ground shadow, tap-to-open active media player, **Buka Spotify / Pemutar** quick-launch button when idle, and live **Spotify / MediaController queue list**.
 - **Status Header Bar**: Live clock, date, **Weather Summary Pill** (Open-Meteo current weather + tap for 3h rain/wind/humidity dialog), **Highway Night Dim** (`Dim`), clickable GPS status indicator (`GPS Locked` / `Mencari GPS` / `GPS Off`), mode switcher, and **Suzuki Ertiga** emblem badge. All header buttons meet `≥ 44dp` touch targets.
 
 ### 2. Automatic Google Maps / Waze Navigation Overlay & Live Mini-Map
@@ -31,7 +31,7 @@ Inspired by modern automotive cockpit ergonomics (DUDU Auto UI), the launcher ru
 
 ### 3. Universal Media Controller & Queue
 - Powered by Android `MediaSessionManager` + `NotificationListenerService`.
-- Filters out Topway's idle Bluetooth stub (`com.tw.bt` / `com.tw.music` `"Unknown"`), syncs with **Spotify**, **YouTube Music**, and other players (title, artist, album art, progress bar, Play/Pause/Prev/Next, **tap-to-open active player**, **live queue list** in Minimalist mode, and optional **Auto-Resume Media** on ACC On).
+- Filters out Topway's idle Bluetooth stub (`com.tw.bt` / `com.tw.music` `"Unknown"`), syncs with **Spotify**, **YouTube Music**, and other players (title, artist, album art, progress bar, Play/Pause/Prev/Next, **tap-to-open active player**, **live queue list** in Minimalist mode, and optional **Auto-Resume Media** on ACC On with `KEYCODE_MEDIA_PLAY` cold-boot fallback).
 
 ### 4. Customizable Quick Dock & Monotone App Icons
 - Dock position configurable in Settings: **Right** (default), **Left**, or **Bottom**.
