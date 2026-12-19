@@ -334,6 +334,11 @@ class GpsTelemetryRepository(
             return value.roundToInt().coerceAtLeast(0)
         }
 
+        fun applySpeedOffset(speedKmh: Float, offsetKmh: Int): Float {
+            if (speedKmh < 1.0f) return 0f
+            return (speedKmh + offsetKmh).coerceAtLeast(0f)
+        }
+
         fun smoothSpeedKmh(previousKmh: Float, newRawKmh: Float): Float {
             if (newRawKmh < 1.0f) return 0f
             return (previousKmh * 0.35f) + (newRawKmh * 0.65f)

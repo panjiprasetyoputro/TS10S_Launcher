@@ -52,6 +52,7 @@ import com.panji.headunitlauncher.data.topway.CandidateTarget
 import com.panji.headunitlauncher.data.topway.TopwaySlot
 import com.panji.headunitlauncher.ui.HeadunitUiState
 import com.panji.headunitlauncher.ui.theme.LocalHeadunitColors
+import com.panji.headunitlauncher.ui.theme.liquidGlass
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -70,6 +71,7 @@ fun SettingsScreen(
     onOpenDefaultHomeSettings: () -> Unit,
     onOpenLocationSettings: () -> Unit,
     onSetSpeedWarningKmh: (Int) -> Unit,
+    onSetSpeedOffsetKmh: (Int) -> Unit,
     onSetServiceIntervalKm: (Int) -> Unit,
     onSetAutoResumeMedia: (Boolean) -> Unit,
     onSetMcuBrightnessSync: (Boolean) -> Unit,
@@ -87,13 +89,13 @@ fun SettingsScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
+            .background(Color.Transparent)
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
             Text(
-                text = "Pengaturan TS10S Launcher",
+                text = "Pengaturan",
                 color = colors.primaryText,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
@@ -101,7 +103,7 @@ fun SettingsScreen(
         }
 
         item {
-            SettingsCard(title = "Tata Letak & Tampilan (Gaya DUDU UI)") {
+            SettingsCard(title = "Tata Letak & Tampilan") {
                 OptionRow(
                     label = "Mode Dashboard",
                     options = listOf(
@@ -198,13 +200,13 @@ fun SettingsScreen(
         item {
             SettingsCard(title = "Aplikasi di Quick Dock") {
                 Text(
-                    text = "Pilih shortcut Topway dan aplikasi favorit yang ditampilkan pada Quick Dock.",
+                    text = "Pilih shortcut sistem dan aplikasi favorit yang ditampilkan pada Quick Dock.",
                     color = colors.secondaryText,
                     fontSize = 13.sp,
                 )
 
                 Text(
-                    text = "Shortcut Topway",
+                    text = "Shortcut Sistem",
                     color = colors.primaryText,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -298,7 +300,7 @@ fun SettingsScreen(
         }
 
         item {
-            SettingsCard(title = "Topway TS10S App & Activity Mapper") {
+            SettingsCard(title = "App & Activity Mapper") {
                 Text(
                     text = "Sesuaikan target aplikasi atau sub-activity internal (seperti com.ts.MainUI) untuk tombol Quick Hub.",
                     color = colors.secondaryText,
@@ -359,6 +361,61 @@ fun SettingsScreen(
                         onSetSpeedWarningKmh(target)
                     },
                 )
+
+                val offset = uiState.preferences.speedOffsetKmh
+                val offsetLabel = if (offset > 0) "+$offset km/h" else "$offset km/h"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = "Toleransi Kecepatan GPS", color = colors.primaryText, fontSize = 15.sp)
+                        Text(
+                            text = "Sesuaikan pembacaan GPS agar selaras dengan spidometer mobil (-15 s/d +15 km/h).",
+                            color = colors.secondaryText,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .liquidGlass(shape = RoundedCornerShape(10.dp), elevated = true)
+                                .clickable(role = Role.Button) { onSetSpeedOffsetKmh((offset - 1).coerceAtLeast(-15)) }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text(text = "−", color = colors.primaryText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .liquidGlass(
+                                    shape = RoundedCornerShape(10.dp),
+                                    elevated = offset == 0,
+                                    accentTint = if (offset != 0) colors.accent else null,
+                                )
+                                .clickable(role = Role.Button) { onSetSpeedOffsetKmh(0) }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = offsetLabel,
+                                color = if (offset != 0) colors.accent else colors.primaryText,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .liquidGlass(shape = RoundedCornerShape(10.dp), elevated = true)
+                                .clickable(role = Role.Button) { onSetSpeedOffsetKmh((offset + 1).coerceAtMost(15)) }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text(text = "+", color = colors.primaryText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
 
                 OptionRow(
                     label = "Interval Servis (Trip B)",
@@ -648,9 +705,7 @@ private fun SettingsCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(colors.cardSurface)
-            .border(1.dp, colors.cardBorder, RoundedCornerShape(20.dp))
+            .liquidGlass(shape = RoundedCornerShape(20.dp))
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -681,9 +736,11 @@ private fun OptionRow(
             options.forEachIndexed { index, (title, selected) ->
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) colors.accentSoft else colors.background.copy(alpha = 0.5f))
-                        .border(1.dp, if (selected) colors.accent else colors.cardBorder, RoundedCornerShape(12.dp))
+                        .liquidGlass(
+                            shape = RoundedCornerShape(12.dp),
+                            elevated = !selected,
+                            accentTint = if (selected) colors.accent else null,
+                        )
                         .clickable(role = Role.Button) { onSelect(index) }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 ) {
@@ -708,9 +765,7 @@ private fun SystemActionPill(
     val colors = LocalHeadunitColors.current
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(colors.accentSoft)
-            .border(1.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+            .liquidGlass(shape = RoundedCornerShape(14.dp), accentTint = colors.accent)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,

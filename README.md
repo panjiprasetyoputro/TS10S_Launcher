@@ -1,33 +1,39 @@
-# TS10S Auto Launcher
+# Topway Mini Launcher
 
 Custom Android Head Unit Launcher built with **Kotlin** and **Jetpack Compose**, tailored for **Topway TS10S** (`UIS7862` / Android 12, `1280 × 720` landscape) and **Suzuki Ertiga 2024**.
 
-Inspired by modern automotive cockpit ergonomics (DUDU Auto UI), the launcher runs as a standard Android 12 Home app without requiring root, system signatures, or firmware modification.
+Runs as a standard Android 12 Home app without requiring root, system signatures, or firmware modification.
 
 ---
 
 ## Screenshots (Captured on Topway TS10S)
 
+### Night / Dark Mode (Liquid Glass Obsidian)
 | Enthusiast Mode | Minimalist Mode |
 |---|---|
 | ![Enthusiast Mode](docs/screenshots/dashboard-enthusiast.png) | ![Minimalist Mode](docs/screenshots/dashboard-minimalist.png) |
 
-| App Drawer | Settings & Quick Dock Mapper |
+| App Drawer | Settings |
 |---|---|
 | ![App Drawer](docs/screenshots/app-drawer.png) | ![Settings](docs/screenshots/settings.png) |
+
+### Day / Light Mode (Frosted Pearl Liquid Glass)
+| Enthusiast Day | Minimalist Day | Settings Day |
+|---|---|---|
+| ![Enthusiast Day](docs/screenshots/dashboard-day-enthusiast.png) | ![Minimalist Day](docs/screenshots/dashboard-day-minimalist.png) | ![Settings Day](docs/screenshots/settings-day.png) |
 
 ---
 
 ## Key Features
 
 ### 1. Dual Driving Dashboard Modes
-- **Enthusiast Mode**: Animated GPS speedometer arc gauge, compass heading (`N`, `NE`, `E`, ...), **Dual Trip Memory (Trip A & Trip B)** persistent across ACC off/on, Suzuki Ertiga service interval reminder, quick **Kamera** & **Navigasi** buttons, speed warning threshold, Universal Media Controller, and 6-tile **Topway TS10S Quick Hub**.
+- **Enthusiast Mode**: Animated GPS speedometer arc gauge cleanly separated above the transparent **Suzuki Ertiga 2024 (White)** `.png`, compass heading (`N`, `NE`, `E`, ...), **Dual Trip Memory (`Trip A ⇄` / `Trip B ⇄`)** persistent across ACC off/on, Suzuki Ertiga service interval reminder, **GPS Speed Tolerance (`-15` to `+15 km/h`)**, quick **Kamera** & **Navigasi** buttons, speed warning threshold, Universal Media Controller, and 6-tile **Quick Hub**.
 - **Minimalist Mode**: Distraction-free driving layout with large digital speed readout, transparent **Suzuki Ertiga 2024 (White)** `.png` visual with soft ground shadow, tap-to-open active media player, **Buka Spotify / Pemutar** quick-launch button when idle, and live **Spotify / MediaController queue list**.
-- **Status Header Bar**: Live clock, date, **Weather Summary Pill** (Open-Meteo current weather + tap for 3h rain/wind/humidity dialog), **Highway Night Dim** (`Dim`), clickable GPS status indicator (`GPS Locked` / `Mencari GPS` / `GPS Off`), mode switcher, and **Suzuki Ertiga** emblem badge. All header buttons meet `≥ 44dp` touch targets.
+- **Status Header Bar**: Date-only beside the **Suzuki Ertiga** emblem badge (no duplicate clock), compact **Wi-Fi / Bluetooth** connectivity pill, **Weather Summary Pill** (Open-Meteo current weather + tap for 3h rain/wind/humidity dialog), **Realtime RAM Usage** (`RAM XX%`, tap for memory detail + **Bersihkan Background**), **Simpan Lokasi Parkir** (`P`), **Dim** (opens Night Dim toggle + system brightness slider + **Mode Jam / Screensaver Malam**), clickable GPS status indicator, and mode switcher. All header controls meet `≥ 44dp` touch targets.
 
 ### 2. Automatic Google Maps / Waze Navigation Overlay & Live Mini-Map
 - Uses `NotificationListenerService` (`HeadunitNotificationListenerService`) to detect active ongoing turn-by-turn navigation notifications from **Google Maps** (`com.google.android.apps.maps`) and **Waze** (`com.waze`).
-- Automatically switches the driving panel to **`ActiveNavigationPanel`** with a **`LiveMiniMapBackdrop`** (live CartoDB road tiles matching Light/Dark theme, GPS position & heading arrow, offline/GPS status hint, turn-by-turn maneuver icon, street instruction, ETA/distance, high-contrast telemetry bar, and **Buka Peta Penuh** button).
+- Automatically switches the driving panel to **`ActiveNavigationPanel`** with a **`LiveMiniMapBackdrop`** (live **OpenStreetMap** road tiles with zero API key required, Dark Mode invert + hue-rotate filter, unified Light/Dark cache, GPS position & heading arrow, offline/GPS status hint, turn-by-turn maneuver icon, street instruction, ETA/distance, high-contrast telemetry bar, and **Buka Peta Penuh** button).
 
 ### 3. Universal Media Controller & Queue
 - Powered by Android `MediaSessionManager` + `NotificationListenerService`.
@@ -88,7 +94,7 @@ flowchart TB
 
 ### Project Structure
 ```text
-├── CHANGELOG.md                               # Release history (v1.0.0, v1.1.0)
+├── CHANGELOG.md                               # Release history (v1.0.0 – v1.2.0)
 ├── DESIGN.md                                  # Design direction, dials (ENERGY/RHYTHM/MOTION), color & radii specs
 ├── anti-slop/audit-001-2026-12-06.md          # UI accessibility & quality audit report
 ├── app/src/main/
@@ -113,10 +119,10 @@ flowchart TB
 │       └── ui/
 │           ├── HeadunitViewModel.kt
 │           ├── components/QuickDock.kt
-│           ├── dashboard/{DashboardScreen,LiveMiniMapBackdrop}.kt
+│           ├── dashboard/{DashboardScreen,DashboardQuickTools,LiveMiniMapBackdrop}.kt
 │           ├── drawer/AppDrawerScreen.kt
 │           ├── settings/SettingsScreen.kt
-│           └── theme/Theme.kt
+│           └── theme/{LiquidGlass,Theme}.kt
 └── app/src/test/java/com/panji/headunitlauncher/
     └── data/                                  # Unit tests for GPS, MediaSession, Navigation, Topway, Weather
 ```
@@ -141,7 +147,7 @@ flowchart TB
 ```
 
 ### 2. Build Debug / Release APK
-Prebuilt signed Release APK is available at [`releases/TS10S_Launcher-v.1.1.0.apk`](releases/TS10S_Launcher-v.1.1.0.apk).
+Prebuilt signed Release APK is available at [`releases/Topway_Mini_Launcher-v1.2.0.apk`](releases/Topway_Mini_Launcher-v1.2.0.apk).
 
 ```bash
 ./gradlew assembleRelease
@@ -151,7 +157,7 @@ Prebuilt signed Release APK is available at [`releases/TS10S_Launcher-v.1.1.0.ap
 ### 3. Install to Topway TS10S via ADB
 For Wireless ADB, `--no-streaming` is recommended for reliability:
 ```bash
-adb install --no-streaming -r -g releases/TS10S_Launcher-v.1.1.0.apk
+adb install --no-streaming -r -g releases/Topway_Mini_Launcher-v1.2.0.apk
 ```
 
 ### 4. Post-Install Setup on Head Unit

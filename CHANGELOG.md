@@ -1,6 +1,20 @@
 # Changelog
 
-All notable changes to **TS10S Auto Launcher** are documented in this file.
+All notable changes to **Topway Mini Launcher** (formerly **TS10S Auto Launcher**) are documented in this file.
+
+## [v1.2.0] - 2026-12-19
+
+### Added
+- **Liquid Glass UI System** (`LiquidGlass.kt`): Lightweight frosted glassmorphism (`LiquidGlassBackdrop` + `Modifier.liquidGlass(...)`) with specular top-left rim highlights and zero per-frame blur overhead, applied across Dashboard, floating rounded **Quick Dock** (`24dp` radius), App Drawer, and Settings in both Dark and Day modes.
+- **Realtime RAM Monitor & Background Cleanup** (`RamUsagePill` + `RamDetailDialog`): Polls `ActivityManager.getMemoryInfo()` every `3s` while visible (`STARTED`), displays color-coded `RAM XX%` in the header, and provides a 1-tap **Bersihkan Background** button (`KILL_BACKGROUND_PROCESSES`) with freed-MB feedback.
+- **Quick Header Tools** (`DashboardQuickTools.kt`): Compact **Wi-Fi / Bluetooth** connectivity pill (tap to open settings), **Simpan Lokasi Parkir** button (persists GPS coordinates & opens walking directions in Google Maps), **Quick Dim & Brightness Slider** dialog (`WRITE_SETTINGS`), and full-screen pitch-black **Mode Jam / Screensaver Malam**.
+- **GPS Speed Tolerance (`-15` to `+15 km/h`)**: Persistent `speedOffsetKmh` setting in **Pengaturan → Berkendara, MCU & Servis Ertiga** (`−` / `0 km/h` / `+`, tap value to reset) applied across Enthusiast, Minimalist, and Active Navigation views while keeping parked speed at `0`.
+- **Day Mode Screenshots**: Added `dashboard-day-enthusiast.png`, `dashboard-day-minimalist.png`, and `settings-day.png` captured directly from the Topway TS10S, and refreshed Dark mode captures.
+
+### Changed
+- **Rebranded App Name**: Renamed launcher to **Topway Mini Launcher** in `strings.xml` and removed redundant `"Topway TS10S"` / `"TS10S Launcher"` / `"(Gaya DUDU UI)"` text from inside the UI (`Quick Hub`, `Pengaturan`, `Tata Letak & Tampilan`, `Shortcut Sistem`, `App & Activity Mapper`).
+- **Mini-Map Provider Fix**: Switched `LiveMiniMapBackdrop` from CartoDB (which began enforcing API keys with an **`API KEY REQUIRED`** watermark) to **OpenStreetMap** raster tiles (`tile.openstreetmap.org`) with a unified cache key and a Dark Mode invert + 180° hue-rotate `ColorMatrix` filter.
+- **Header & Layout Polish**: Removed duplicate clock from the top header bar (leaving date only beside `ERTIGA`), tightened Trip toggle label to **`Trip A ⇄`** / **`Trip B ⇄`**, separated the Enthusiast speedometer arc cleanly above the white 2024 Suzuki Ertiga, fixed Light-mode monochrome pinned dock icons (`CircleShape` grayscale with zero dark-box artifacts), and sized dock labels to `10.sp` so `Play Store` displays without truncation.
 
 ## [v1.1.0] - 2026-12-16
 

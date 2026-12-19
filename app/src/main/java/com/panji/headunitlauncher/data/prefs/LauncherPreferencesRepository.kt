@@ -43,6 +43,7 @@ data class LauncherPreferences(
     val hiddenPackages: Set<String> = emptySet(),
     val topwayOverrides: Map<TopwaySlot, CandidateTarget> = emptyMap(),
     val speedWarningKmh: Int = 0,
+    val speedOffsetKmh: Int = 0,
     val serviceIntervalKm: Int = 5000,
     val autoResumeMedia: Boolean = false,
     val mcuBrightnessSync: Boolean = false,
@@ -62,6 +63,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         val PINNED_PACKAGES = stringPreferencesKey("pinned_packages_csv")
         val HIDDEN_PACKAGES = stringSetPreferencesKey("hidden_packages")
         val SPEED_WARNING_KMH = intPreferencesKey("speed_warning_kmh")
+        val SPEED_OFFSET_KMH = intPreferencesKey("speed_offset_kmh")
         val SERVICE_INTERVAL_KM = intPreferencesKey("service_interval_km")
         val AUTO_RESUME_MEDIA = booleanPreferencesKey("auto_resume_media")
         val MCU_BRIGHTNESS_SYNC = booleanPreferencesKey("mcu_brightness_sync")
@@ -106,6 +108,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             hiddenPackages = prefs[Keys.HIDDEN_PACKAGES] ?: emptySet(),
             topwayOverrides = overrides,
             speedWarningKmh = prefs[Keys.SPEED_WARNING_KMH] ?: 0,
+            speedOffsetKmh = (prefs[Keys.SPEED_OFFSET_KMH] ?: 0).coerceIn(-15, 15),
             serviceIntervalKm = prefs[Keys.SERVICE_INTERVAL_KM] ?: 5000,
             autoResumeMedia = prefs[Keys.AUTO_RESUME_MEDIA] ?: false,
             mcuBrightnessSync = prefs[Keys.MCU_BRIGHTNESS_SYNC] ?: false,
@@ -189,6 +192,10 @@ class LauncherPreferencesRepository(private val context: Context) {
 
     suspend fun setSpeedWarningKmh(kmh: Int) {
         context.dataStore.edit { it[Keys.SPEED_WARNING_KMH] = kmh.coerceAtLeast(0) }
+    }
+
+    suspend fun setSpeedOffsetKmh(offsetKmh: Int) {
+        context.dataStore.edit { it[Keys.SPEED_OFFSET_KMH] = offsetKmh.coerceIn(-15, 15) }
     }
 
     suspend fun setServiceIntervalKm(km: Int) {

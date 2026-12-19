@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +55,7 @@ import com.panji.headunitlauncher.data.topway.TopwaySlot
 import com.panji.headunitlauncher.ui.HeadunitUiState
 import com.panji.headunitlauncher.ui.theme.HeadunitRadii
 import com.panji.headunitlauncher.ui.theme.LocalHeadunitColors
+import com.panji.headunitlauncher.ui.theme.liquidGlass
 
 private enum class DrawerFilter(val label: String) {
     ALL("Semua"),
@@ -97,7 +99,7 @@ fun AppDrawerScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
+            .background(Color.Transparent)
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -124,10 +126,10 @@ fun AppDrawerScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = colors.cardSurface,
-                    unfocusedContainerColor = colors.cardSurface,
+                    focusedContainerColor = colors.cardSurface.copy(alpha = 0.62f),
+                    unfocusedContainerColor = colors.cardSurface.copy(alpha = 0.50f),
                     focusedBorderColor = colors.accent,
-                    unfocusedBorderColor = colors.cardBorder,
+                    unfocusedBorderColor = colors.cardBorder.copy(alpha = 0.55f),
                     focusedTextColor = colors.primaryText,
                     unfocusedTextColor = colors.primaryText,
                 ),
@@ -138,12 +140,10 @@ fun AppDrawerScreen(
                 val selected = activeFilter == filter
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(HeadunitRadii.small))
-                        .background(if (selected) colors.accentSoft else colors.cardSurface)
-                        .border(
-                            0.75.dp,
-                            if (selected) colors.accent else colors.cardBorder.copy(alpha = 0.45f),
-                            RoundedCornerShape(HeadunitRadii.small),
+                        .liquidGlass(
+                            shape = RoundedCornerShape(HeadunitRadii.small),
+                            elevated = !selected,
+                            accentTint = if (selected) colors.accent else null,
                         )
                         .clickable(role = Role.Tab) { activeFilter = filter }
                         .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -162,9 +162,7 @@ fun AppDrawerScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(HeadunitRadii.large))
-                    .background(colors.cardSurface)
-                    .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f), RoundedCornerShape(HeadunitRadii.large)),
+                    .liquidGlass(shape = RoundedCornerShape(HeadunitRadii.large)),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
@@ -189,9 +187,7 @@ fun AppDrawerScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(HeadunitRadii.large))
-                    .background(colors.cardSurface)
-                    .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f), RoundedCornerShape(HeadunitRadii.large))
+                    .liquidGlass(shape = RoundedCornerShape(HeadunitRadii.large))
                     .padding(24.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -221,9 +217,7 @@ fun AppDrawerScreen(
                     Box(
                         modifier = Modifier
                             .height(126.dp)
-                            .clip(shape)
-                            .background(colors.cardSurface)
-                            .border(1.dp, colors.cardBorder, shape)
+                            .liquidGlass(shape = shape, elevated = true)
                             .combinedClickable(
                                 onClick = { onLaunchApp(app) },
                                 onLongClick = { selectedAppForOptions = app },

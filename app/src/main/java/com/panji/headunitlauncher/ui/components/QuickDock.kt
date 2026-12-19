@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -53,6 +54,7 @@ import com.panji.headunitlauncher.data.topway.TopwaySlot
 import com.panji.headunitlauncher.ui.LauncherDestination
 import com.panji.headunitlauncher.ui.theme.HeadunitRadii
 import com.panji.headunitlauncher.ui.theme.LocalHeadunitColors
+import com.panji.headunitlauncher.ui.theme.liquidGlass
 
 @Composable
 fun QuickDock(
@@ -69,19 +71,25 @@ fun QuickDock(
     val colors = LocalHeadunitColors.current
     val isVertical = position == DockPosition.LEFT || position == DockPosition.RIGHT
 
-    val containerModifier = if (isVertical) {
-        modifier
+    val dockShape = RoundedCornerShape(HeadunitRadii.large)
+    val containerModifier = when (position) {
+        DockPosition.RIGHT -> modifier
+            .padding(top = 16.dp, bottom = 16.dp, end = 16.dp)
             .width(100.dp)
             .fillMaxHeight()
-            .background(colors.dockBackground)
-            .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f))
-            .padding(vertical = 10.dp, horizontal = 10.dp)
-    } else {
-        modifier
+            .liquidGlass(shape = dockShape, elevated = true, borderWidth = 1.dp)
+            .padding(vertical = 8.dp, horizontal = 8.dp)
+        DockPosition.LEFT -> modifier
+            .padding(top = 16.dp, bottom = 16.dp, start = 16.dp)
+            .width(100.dp)
+            .fillMaxHeight()
+            .liquidGlass(shape = dockShape, elevated = true, borderWidth = 1.dp)
+            .padding(vertical = 8.dp, horizontal = 8.dp)
+        DockPosition.BOTTOM -> modifier
+            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
             .fillMaxWidth()
             .height(92.dp)
-            .background(colors.dockBackground)
-            .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f))
+            .liquidGlass(shape = dockShape, elevated = true, borderWidth = 1.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp)
     }
 
@@ -101,10 +109,10 @@ fun QuickDock(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(vertical = 6.dp)
+                    .padding(vertical = 4.dp)
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 dockTopwaySlots.forEach { slot ->
                     val (icon, defaultLabel) = slotIconAndLabel(slot)
@@ -128,7 +136,7 @@ fun QuickDock(
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 DockActionButton(
                     icon = Icons.Rounded.Apps,
@@ -269,34 +277,25 @@ private fun PinnedAppDockButton(
         AppIconCache.getOrLoad(context, app.packageName, 96)
     }
     val monotonePaletteFilter = remember(colors.accent, colors.isDark) {
-        val matrix = ColorMatrix().apply { setToSaturation(0f) }
-        val (r, g, b, scale, offsetRatio) = if (colors.isDark) {
-            listOf(
-                colors.accent.red.coerceAtLeast(0.55f),
-                colors.accent.green.coerceAtLeast(0.55f),
-                colors.accent.blue.coerceAtLeast(0.55f),
-                0.65f,
-                0.35f,
+        val grayscale = ColorMatrix().apply { setToSaturation(0f) }
+        if (colors.isDark) {
+            val r = colors.accent.red.coerceAtLeast(0.55f)
+            val g = colors.accent.green.coerceAtLeast(0.55f)
+            val b = colors.accent.blue.coerceAtLeast(0.55f)
+            val tint = ColorMatrix(
+                floatArrayOf(
+                    r * 0.65f, 0f, 0f, 0f, r * 255f * 0.35f,
+                    0f, g * 0.65f, 0f, 0f, g * 255f * 0.35f,
+                    0f, 0f, b * 0.65f, 0f, b * 255f * 0.35f,
+                    0f, 0f, 0f, 1f, 0f,
+                ),
             )
+            tint.timesAssign(grayscale)
+            ColorFilter.colorMatrix(tint)
         } else {
-            listOf(
-                colors.accent.red,
-                colors.accent.green,
-                colors.accent.blue,
-                0.78f,
-                0f,
-            )
+            // Preserve bright icon backgrounds on Light theme while keeping crisp monochrome contrast
+            ColorFilter.colorMatrix(grayscale)
         }
-        val tint = ColorMatrix(
-            floatArrayOf(
-                r * scale, 0f, 0f, 0f, r * 255f * offsetRatio,
-                0f, g * scale, 0f, 0f, g * 255f * offsetRatio,
-                0f, 0f, b * scale, 0f, b * 255f * offsetRatio,
-                0f, 0f, 0f, 1f, 0f,
-            ),
-        )
-        tint.timesAssign(matrix)
-        ColorFilter.colorMatrix(tint)
     }
 
     Column(
@@ -306,7 +305,7 @@ private fun PinnedAppDockButton(
             .background(colors.cardSurface)
             .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f), shape)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(6.dp),
+            .padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -315,7 +314,9 @@ private fun PinnedAppDockButton(
                 bitmap = bitmap,
                 contentDescription = app.label,
                 colorFilter = monotonePaletteFilter,
-                modifier = Modifier.size(30.dp),
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape),
             )
         } else {
             Text(
@@ -329,7 +330,7 @@ private fun PinnedAppDockButton(
         Text(
             text = app.label,
             color = colors.primaryText,
-            fontSize = 11.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

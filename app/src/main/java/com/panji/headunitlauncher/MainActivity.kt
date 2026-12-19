@@ -35,6 +35,7 @@ import com.panji.headunitlauncher.ui.dashboard.DashboardScreen
 import com.panji.headunitlauncher.ui.drawer.AppDrawerScreen
 import com.panji.headunitlauncher.ui.settings.SettingsScreen
 import com.panji.headunitlauncher.ui.theme.HeadunitLauncherTheme
+import com.panji.headunitlauncher.ui.theme.LiquidGlassBackdrop
 import com.panji.headunitlauncher.ui.theme.LocalHeadunitColors
 
 class MainActivity : ComponentActivity() {
@@ -152,6 +153,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenDefaultHomeSettings = { viewModel.openDefaultHomeSettings(this@MainActivity) },
                                 onOpenLocationSettings = { viewModel.openLocationSettings(this@MainActivity) },
                                 onSetSpeedWarningKmh = viewModel::setSpeedWarningKmh,
+                                onSetSpeedOffsetKmh = viewModel::setSpeedOffsetKmh,
                                 onSetServiceIntervalKm = viewModel::setServiceIntervalKm,
                                 onSetAutoResumeMedia = viewModel::setAutoResumeMedia,
                                 onSetMcuBrightnessSync = viewModel::setMcuBrightnessSync,
@@ -167,26 +169,32 @@ class MainActivity : ComponentActivity() {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(LocalHeadunitColors.current.background)
-                        .statusBarsPadding(),
+                        .background(LocalHeadunitColors.current.background),
                 ) {
-                    when (uiState.preferences.dockPosition) {
-                        DockPosition.LEFT -> {
-                            Row(modifier = Modifier.fillMaxSize()) {
-                                dockContent()
-                                mainBody(Modifier.weight(1f).fillMaxSize())
+                    LiquidGlassBackdrop(modifier = Modifier.fillMaxSize())
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding(),
+                    ) {
+                        when (uiState.preferences.dockPosition) {
+                            DockPosition.LEFT -> {
+                                Row(modifier = Modifier.fillMaxSize()) {
+                                    dockContent()
+                                    mainBody(Modifier.weight(1f).fillMaxSize())
+                                }
                             }
-                        }
-                        DockPosition.RIGHT -> {
-                            Row(modifier = Modifier.fillMaxSize()) {
-                                mainBody(Modifier.weight(1f).fillMaxSize())
-                                dockContent()
+                            DockPosition.RIGHT -> {
+                                Row(modifier = Modifier.fillMaxSize()) {
+                                    mainBody(Modifier.weight(1f).fillMaxSize())
+                                    dockContent()
+                                }
                             }
-                        }
-                        DockPosition.BOTTOM -> {
-                            Column(modifier = Modifier.fillMaxSize()) {
-                                mainBody(Modifier.weight(1f).fillMaxSize())
-                                dockContent()
+                            DockPosition.BOTTOM -> {
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    mainBody(Modifier.weight(1f).fillMaxSize())
+                                    dockContent()
+                                }
                             }
                         }
                     }

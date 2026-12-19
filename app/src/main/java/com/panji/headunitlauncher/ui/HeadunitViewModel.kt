@@ -214,7 +214,7 @@ class HeadunitViewModel(
         val override = uiState.value.preferences.topwayOverrides[slot]
         val launched = topwayAppRegistry.launchSlot(slot, override)
         if (!launched) {
-            _toastEvents.tryEmit("${slot.displayName} belum terpetakan. Atur di Settings > Topway Mapper.")
+            _toastEvents.tryEmit("${slot.displayName} belum terpetakan. Atur di Pengaturan > App Mapper.")
         }
     }
 
@@ -300,6 +300,10 @@ class HeadunitViewModel(
 
     fun setSpeedWarningKmh(kmh: Int) {
         viewModelScope.launch { preferencesRepository.setSpeedWarningKmh(kmh) }
+    }
+
+    fun setSpeedOffsetKmh(offsetKmh: Int) {
+        viewModelScope.launch { preferencesRepository.setSpeedOffsetKmh(offsetKmh) }
     }
 
     fun setServiceIntervalKm(km: Int) {

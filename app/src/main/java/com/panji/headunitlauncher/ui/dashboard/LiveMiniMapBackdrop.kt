@@ -23,6 +23,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
@@ -53,20 +55,23 @@ private object MapTileCache {
 
     fun get(key: String): ImageBitmap? = cache.get(key)
 
-    suspend fun getOrFetch(style: String, zoom: Int, x: Int, y: Int): ImageBitmap? {
+    suspend fun getOrFetch(zoom: Int, x: Int, y: Int): ImageBitmap? {
         val maxTile = (1 shl zoom)
         if (y < 0 || y >= maxTile) return null
         val wrappedX = ((x % maxTile) + maxTile) % maxTile
-        val key = "$style/$zoom/$wrappedX/$y"
+        val key = "$zoom/$wrappedX/$y"
         cache.get(key)?.let { return it }
 
         val bitmap = withContext(Dispatchers.IO) {
             runCatching {
-                val url = URL("https://basemaps.cartocdn.com/$style/$zoom/$wrappedX/$y.png")
+                val url = URL("https://tile.openstreetmap.org/$zoom/$wrappedX/$y.png")
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     connectTimeout = 4_000
                     readTimeout = 4_000
-                    setRequestProperty("User-Agent", "TS10SAutoLauncher/1.0")
+                    setRequestProperty(
+                        "User-Agent",
+                        "TS10SAutoLauncher/1.1 (+https://github.com/panjiprasetyoputro/TS10S_Launcher)",
+                    )
                 }
                 try {
                     if (conn.responseCode != HttpURLConnection.HTTP_OK) return@runCatching null
@@ -94,10 +99,23 @@ fun LiveMiniMapBackdrop(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalHeadunitColors.current
-    val style = if (isDark) "dark_all" else "rastertiles/voyager"
     val zoom = 16
     var tileRevision by remember { mutableIntStateOf(0) }
-    var tileTimedOut by remember(latitude, longitude, style) { mutableStateOf(false) }
+    var tileTimedOut by remember(latitude, longitude) { mutableStateOf(false) }
+
+    // Invert + 180deg hue-rotate so OSM raster tiles match dark mode without an API key
+    val darkTileFilter = remember {
+        ColorFilter.colorMatrix(
+            ColorMatrix(
+                floatArrayOf(
+                    0.517f, -1.287f, -0.130f, 0f, 246f,
+                    -0.383f, -0.387f, -0.130f, 0f, 246f,
+                    -0.383f, -1.287f, 0.770f, 0f, 246f,
+                    0f, 0f, 0f, 1f, 0f,
+                ),
+            ),
+        )
+    }
 
     val tileCoords = remember(latitude, longitude) {
         if (latitude == null || longitude == null) {
@@ -111,7 +129,7 @@ fun LiveMiniMapBackdrop(
         }
     }
 
-    LaunchedEffect(tileCoords, style) {
+    LaunchedEffect(tileCoords) {
         val center = tileCoords?.third ?: return@LaunchedEffect
         tileTimedOut = false
         val timeoutJob = launch {
@@ -123,7 +141,7 @@ fun LiveMiniMapBackdrop(
                 val tx = center.first + dx
                 val ty = center.second + dy
                 launch {
-                    val fetched = MapTileCache.getOrFetch(style, zoom, tx, ty)
+                    val fetched = MapTileCache.getOrFetch(zoom, tx, ty)
                     if (fetched != null) {
                         tileRevision++
                         timeoutJob.cancel()
@@ -133,14 +151,14 @@ fun LiveMiniMapBackdrop(
         }
     }
 
-    val hasAnyCachedTile = remember(tileCoords, style, tileRevision) {
+    val hasAnyCachedTile = remember(tileCoords, tileRevision) {
         val center = tileCoords?.third ?: return@remember false
         val maxTile = 1 shl zoom
         (-1..1).any { dx ->
             (-1..1).any { dy ->
                 val tx = (((center.first + dx) % maxTile) + maxTile) % maxTile
                 val ty = center.second + dy
-                MapTileCache.get("$style/$zoom/$tx/$ty") != null
+                MapTileCache.get("$zoom/$tx/$ty") != null
             }
         }
     }
@@ -164,16 +182,17 @@ fun LiveMiniMapBackdrop(
                     for (dy in -1..1) {
                         val tx = (((center.first + dx) % maxTile) + maxTile) % maxTile
                         val ty = center.second + dy
-                        val key = "$style/$zoom/$tx/$ty"
+                        val key = "$zoom/$tx/$ty"
                         val bmp = MapTileCache.get(key) ?: continue
                         val dstX = (originX + dx * tileSizePx).roundToInt()
                         val dstY = (originY + dy * tileSizePx).roundToInt()
-                        val baseAlpha = if (isDark) 0.72f else 0.62f
+                        val baseAlpha = if (isDark) 0.78f else 0.68f
                         drawImage(
                             image = bmp,
                             dstOffset = IntOffset(dstX, dstY),
                             dstSize = IntSize(tileSizePx, tileSizePx),
                             alpha = if (isNightDimmed) baseAlpha * 0.45f else baseAlpha,
+                            colorFilter = if (isDark) darkTileFilter else null,
                         )
                     }
                 }
