@@ -8,8 +8,14 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
@@ -105,8 +111,8 @@ private fun buildHeadunitColors(isDark: Boolean, accent: Color): HeadunitColors 
             accent = resolvedAccent,
             onAccent = onAccent,
             accentSoft = resolvedAccent.copy(alpha = 0.14f),
-            success = Color(0xFF0FA958),
-            warning = Color(0xFFD97706),
+            success = Color(0xFF047857),
+            warning = Color(0xFFB45309),
             danger = Color(0xFFDC2626),
             isDark = false,
         )
@@ -172,6 +178,17 @@ fun HeadunitLauncherTheme(
     isMcuHeadlightNight: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    var timeTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(themeMode) {
+        if (themeMode == ThemeMode.AUTO_TIME) {
+            while (true) {
+                delay(60_000L)
+                timeTick++
+            }
+        }
+    }
+    @Suppress("UNUSED_EXPRESSION")
+    timeTick
     val isDark = resolveIsDark(themeMode, isMcuHeadlightNight)
     val accentColor = Color(accentPreset.hex)
     val colors = buildHeadunitColors(isDark = isDark, accent = accentColor)

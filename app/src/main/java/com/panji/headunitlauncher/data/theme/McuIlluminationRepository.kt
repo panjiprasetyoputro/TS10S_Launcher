@@ -31,6 +31,7 @@ class McuIlluminationRepository(private val context: Context) {
 
     private var lastMcuBroadcastState: Boolean? = null
     private var isRegistered = false
+    private var pollingEnabled = false
     private var pollJob: Job? = null
 
     private val receiver = object : BroadcastReceiver() {
@@ -43,7 +44,8 @@ class McuIlluminationRepository(private val context: Context) {
             val parsed = parseIlluminationIntent(intent)
             if (parsed != null) {
                 lastMcuBroadcastState = parsed
-                _isHeadlightNight.value = parsed
+                // Prefer authoritative MCU system property/setting if available
+                _isHeadlightNight.value = readMcuPropertyOrSetting() ?: parsed
             }
         }
     }
@@ -63,7 +65,19 @@ class McuIlluminationRepository(private val context: Context) {
             isRegistered = true
         }
         refresh()
+        updatePollingJob()
+    }
+
+    fun setPollingEnabled(enabled: Boolean) {
+        if (pollingEnabled == enabled) return
+        pollingEnabled = enabled
+        updatePollingJob()
+    }
+
+    private fun updatePollingJob() {
         pollJob?.cancel()
+        pollJob = null
+        if (!pollingEnabled || !isRegistered) return
         pollJob = scope.launch {
             while (true) {
                 delay(3000L)

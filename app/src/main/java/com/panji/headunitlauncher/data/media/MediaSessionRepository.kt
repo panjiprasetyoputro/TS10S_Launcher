@@ -266,8 +266,15 @@ class MediaSessionRepository(private val context: Context) {
             while (true) {
                 delay(1000L)
                 val controller = activeController ?: break
-                val pos = controller.playbackState?.position ?: break
-                _mediaState.update { it.copy(positionMs = pos.coerceIn(0L, durationMs)) }
+                val playback = controller.playbackState ?: break
+                val basePos = playback.position.coerceAtLeast(0L)
+                val interpolated = if (playback.state == PlaybackState.STATE_PLAYING && playback.lastPositionUpdateTime > 0L) {
+                    val elapsed = (SystemClock.elapsedRealtime() - playback.lastPositionUpdateTime).coerceAtLeast(0L)
+                    basePos + (elapsed * playback.playbackSpeed).toLong()
+                } else {
+                    basePos
+                }
+                _mediaState.update { it.copy(positionMs = interpolated.coerceIn(0L, durationMs)) }
             }
         }
     }

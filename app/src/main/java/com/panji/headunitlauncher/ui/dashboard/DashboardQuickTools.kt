@@ -25,12 +25,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.LocalParking
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Wifi
@@ -44,10 +44,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,11 +57,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.panji.headunitlauncher.data.telemetry.TelemetryState
@@ -145,16 +147,16 @@ fun ConnectivityStatusPill(modifier: Modifier = Modifier) {
 
     Row(
         modifier = modifier
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .liquidGlass(shape = RoundedCornerShape(HeadunitRadii.small), elevated = true)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .size(48.dp)
+                .clip(RoundedCornerShape(HeadunitRadii.small))
                 .clickable(role = Role.Button) {
                     openIntentSafe(context, Intent(Settings.ACTION_WIFI_SETTINGS))
                 },
@@ -164,13 +166,13 @@ fun ConnectivityStatusPill(modifier: Modifier = Modifier) {
                 imageVector = if (isWifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
                 contentDescription = if (isWifiConnected) "Wi-Fi Terhubung" else "Wi-Fi Mati",
                 tint = if (isWifiConnected) colors.accent else colors.secondaryText.copy(alpha = 0.65f),
-                modifier = Modifier.size(17.dp),
+                modifier = Modifier.size(18.dp),
             )
         }
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .size(48.dp)
+                .clip(RoundedCornerShape(HeadunitRadii.small))
                 .clickable(role = Role.Button) {
                     openIntentSafe(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
                 },
@@ -180,7 +182,7 @@ fun ConnectivityStatusPill(modifier: Modifier = Modifier) {
                 imageVector = if (isBluetoothOn) Icons.Rounded.Bluetooth else Icons.Rounded.BluetoothDisabled,
                 contentDescription = if (isBluetoothOn) "Bluetooth Aktif" else "Bluetooth Mati",
                 tint = if (isBluetoothOn) colors.accent else colors.secondaryText.copy(alpha = 0.65f),
-                modifier = Modifier.size(17.dp),
+                modifier = Modifier.size(18.dp),
             )
         }
     }
@@ -218,6 +220,7 @@ fun RamDetailDialog(
     usedPercent: Int,
     usedGb: Float,
     totalGb: Float,
+    protectedPackages: Set<String> = emptySet(),
     onRefreshRam: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -273,7 +276,7 @@ fun RamDetailDialog(
                         .clickable(enabled = !isCleaning, role = Role.Button) {
                             isCleaning = true
                             scope.launch {
-                                val (killedCount, freedMb) = cleanBackgroundProcesses(context)
+                                val (killedCount, freedMb) = cleanBackgroundProcesses(context, protectedPackages)
                                 isCleaning = false
                                 onRefreshRam()
                                 lastResult = if (freedMb > 0) {
@@ -311,7 +314,10 @@ fun RamDetailDialog(
     )
 }
 
-private suspend fun cleanBackgroundProcesses(context: Context): Pair<Int, Long> = withContext(Dispatchers.IO) {
+private suspend fun cleanBackgroundProcesses(
+    context: Context,
+    protectedPackages: Set<String> = emptySet(),
+): Pair<Int, Long> = withContext(Dispatchers.IO) {
     val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return@withContext 0 to 0L
     val before = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.availMem
     val myPkg = context.packageName
@@ -319,14 +325,7 @@ private suspend fun cleanBackgroundProcesses(context: Context): Pair<Int, Long> 
     val candidates = runCatching {
         pm.getInstalledApplications(0)
             .map { it.packageName }
-            .filter { pkg ->
-                pkg != myPkg &&
-                    !pkg.startsWith("com.android.systemui") &&
-                    !pkg.startsWith("com.ts.") &&
-                    !pkg.startsWith("com.tw.") &&
-                    !pkg.startsWith("com.syu.") &&
-                    !pkg.contains("google.android.gms")
-            }
+            .filter { pkg -> shouldKillBackgroundPackage(pkg, myPkg, protectedPackages) }
     }.getOrDefault(emptyList())
 
     var count = 0
@@ -343,6 +342,30 @@ private suspend fun cleanBackgroundProcesses(context: Context): Pair<Int, Long> 
     count to freedMb
 }
 
+internal fun shouldKillBackgroundPackage(
+    pkg: String,
+    selfPackage: String,
+    protectedPackages: Set<String>,
+): Boolean {
+    if (pkg == selfPackage || pkg in protectedPackages) return false
+    val lower = pkg.lowercase(Locale.ROOT)
+    val systemOrEssential = lower.startsWith("com.android.systemui") ||
+        lower.startsWith("com.ts.") ||
+        lower.startsWith("com.tw.") ||
+        lower.startsWith("com.syu.") ||
+        lower.contains("google.android.gms") ||
+        lower == "com.google.android.apps.maps" ||
+        lower == "com.waze" ||
+        lower == "com.spotify.music" ||
+        lower == "com.google.android.apps.youtube.music" ||
+        lower == "com.apple.android.music" ||
+        lower.contains("zlink") ||
+        lower.contains("tlink") ||
+        lower.contains("carletter") ||
+        lower.contains("navradio")
+    return !systemOrEssential
+}
+
 @Composable
 fun QuickDimBrightnessDialog(
     isNightDimmed: Boolean,
@@ -351,8 +374,18 @@ fun QuickDimBrightnessDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val colors = LocalHeadunitColors.current
-    val canWrite = remember { Settings.System.canWrite(context) }
+    var canWrite by remember { mutableStateOf(Settings.System.canWrite(context)) }
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                canWrite = Settings.System.canWrite(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var brightness by remember {
         val current = runCatching {
             Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 140)
@@ -568,7 +601,7 @@ fun ParkingLocationDialog(
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Rounded.DirectionsWalk, contentDescription = null, tint = colors.primaryText, modifier = Modifier.size(16.dp))
+                            Icon(Icons.AutoMirrored.Rounded.DirectionsWalk, contentDescription = null, tint = colors.primaryText, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.size(6.dp))
                             Text("Navigasi", color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
@@ -605,18 +638,17 @@ fun NightClockScreensaverOverlay(
     weather: WeatherState,
     onDismiss: () -> Unit,
 ) {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val previous = view.keepScreenOn
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = previous }
+    }
     val timeText = remember(nowMillis / 1000L) {
         SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nowMillis))
     }
     val dateText = remember(nowMillis / 60_000L) {
         SimpleDateFormat("EEEE, dd MMMM", Locale.forLanguageTag("id-ID")).format(Date(nowMillis))
-    }
-    var refreshTick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(30_000L)
-            refreshTick++
-        }
     }
 
     Box(

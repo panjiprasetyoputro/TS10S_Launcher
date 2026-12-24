@@ -72,10 +72,13 @@ class TopwayAppRegistry(private val context: Context) {
         if (candidate.activityClassName.isNullOrBlank()) {
             return packageManager.getLaunchIntentForPackage(candidate.packageName) != null
         }
-        val intent = Intent().apply {
-            component = ComponentName(candidate.packageName, candidate.activityClassName)
+        val component = ComponentName(candidate.packageName, candidate.activityClassName)
+        return runCatching {
+            packageManager.getActivityInfo(component, 0).exported
+        }.getOrElse {
+            val intent = Intent().apply { this.component = component }
+            packageManager.resolveActivity(intent, 0) != null
         }
-        return packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) != null
     }
 
     private fun isPackageInstalled(packageName: String): Boolean {

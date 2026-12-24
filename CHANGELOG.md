@@ -2,6 +2,26 @@
 
 All notable changes to **Topway Mini Launcher** (formerly **TS10S Auto Launcher**) are documented in this file.
 
+## [v1.2.1] - 2026-12-24
+
+### Added
+- **Heading-Up OpenStreetMap Mini-Map** (`LiveMiniMapBackdrop`): Map tiles now rotate smoothly (`-smoothBearing`, shortest-arc `450ms` animation) so the vehicle's direction of travel always points **up**, while the heading arrow stays fixed pointing upward. Clipped cleanly with `clipToBounds()` and sized at `360px` tiles to avoid blank rotated corners.
+- **Unit Tests**: Added `LauncherSafetyAndPrefsTest` covering background-process protection rules and `CandidateTarget` serialization round-trips.
+
+### Fixed
+- **P0 — `PackageManager` IPC Off Main Thread** (`HeadunitViewModel`): Moved `TopwayAppRegistry.resolveAll(...)` into a dedicated `Dispatchers.IO` flow triggered only by override or package-list changes instead of every GPS/media tick.
+- **P0 — Tile Download Cancellation** (`LiveMiniMapBackdrop`): Keyed `LaunchedEffect` and `tileTimedOut` on integer tile coordinates (`centerTile`) instead of floating-point `lat/lon`, and added in-flight request deduplication (`ConcurrentHashMap`).
+- **P0 — Topway Sub-Activity Detection** (`TopwayAppRegistry`): Explicit `com.ts.MainUI` component checks now use `getActivityInfo(component, 0).exported` (fallback `resolveActivity(intent, 0)`) instead of `MATCH_DEFAULT_ONLY`.
+- **P0 — Safe RAM Cleanup** (`DashboardQuickTools`): `cleanBackgroundProcesses` now protects active media/navigation packages, Google Maps, Waze, Spotify, YouTube Music, Apple Music, and ZLink/TLink/CarLetter/NavRadio.
+- **P1 — Media Progress Interpolation** (`MediaSessionRepository`): Progress bar smoothly interpolates using `elapsedRealtime() - lastPositionUpdateTime` × `playbackSpeed`.
+- **P1 — Persistent Trip Tracking in Background** (`HeadunitViewModel`): GPS telemetry stays active during `onStop()` (stopped only in `onCleared()`) so Trip A/B keep accumulating while Maps/Waze/ZLink is in the foreground.
+- **P1 — Open Active Navigation App** (`DashboardScreen`, `MainActivity`): Tapping the navigation card or `"Buka Peta Penuh"` now launches `navigation.packageName` (e.g. Waze) before falling back to `TopwaySlot.NAVIGATION`.
+- **P1 — `WRITE_SETTINGS` Live Refresh & Driving UX**: Refreshes `WRITE_SETTINGS` permission state on `ON_RESUME` across Quick Dim & Settings, re-syncs MCU brightness on resume, enlarges touch targets (`44–48dp`, `8dp` spacing) with `Role.Button`, improves Light Mode contrast (`success = #047857`, `warning = #B45309`), and guards `InstalledAppsRepository` receiver registration with `RECEIVER_EXPORTED` on API 33+ with `Dispatchers.IO` reloads and `AppIconCache` eviction.
+- **P2 — Stability & Efficiency**: Async app icon loading in `AppDrawerScreen` via `produceState` on `Dispatchers.IO`, `remember(bitmap)` for media/navigation bitmaps, speed warning comparisons kept in `km/h` when displaying `mph`, `keepScreenOn` in `NightClockScreensaverOverlay` (removed dead `refreshTick`), filtered offline-download notifications in `HeadunitNotificationListenerService`, weather cooldown updated only after successful fetch, `android:allowBackup="false"`, MCU polling enabled only in `ThemeMode.AUTO_MCU` with system property precedence, 60s ticker for `ThemeMode.AUTO_TIME`, and one-time auto location prompt per launch.
+
+### Changed
+- **P3 — Cleanup**: Removed unused `androidx-navigation-compose` and `coil-compose` dependencies, dropped unused `Toast` import, migrated `Locale("id", "ID")` to `Locale.forLanguageTag("id-ID")`, updated `DirectionsWalk` to `Icons.AutoMirrored.Rounded.DirectionsWalk`, and standardized corner radii with `HeadunitRadii` in `SettingsScreen`.
+
 ## [v1.2.0] - 2026-12-19
 
 ### Added

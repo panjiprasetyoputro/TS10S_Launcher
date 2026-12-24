@@ -17,7 +17,7 @@ class HeadunitNotificationListenerService : NotificationListenerService() {
         super.onListenerConnected()
         runCatching {
             val active = activeNotifications ?: return
-            val navNotif = active.firstOrNull { isNavPackage(it.packageName) && it.isOngoing }
+            val navNotif = selectBestNavigationNotification(active)
             if (navNotif != null) {
                 pushNavNotification(navNotif)
             } else {
@@ -37,8 +37,8 @@ class HeadunitNotificationListenerService : NotificationListenerService() {
         sbn ?: return
         if (isNavPackage(sbn.packageName)) {
             val stillActive = runCatching {
-                activeNotifications?.firstOrNull {
-                    it.packageName == sbn.packageName && it.isOngoing
+                activeNotifications?.let { list ->
+                    selectBestNavigationNotification(list.filter { it.packageName == sbn.packageName }.toTypedArray())
                 }
             }.getOrNull()
 
@@ -77,4 +77,20 @@ class HeadunitNotificationListenerService : NotificationListenerService() {
 
     private fun isNavPackage(packageName: String): Boolean =
         packageName == "com.google.android.apps.maps" || packageName == "com.waze"
+
+    private fun selectBestNavigationNotification(notifications: Array<StatusBarNotification>): StatusBarNotification? {
+        val candidates = notifications.filter { isNavPackage(it.packageName) && it.isOngoing }
+        if (candidates.isEmpty()) return null
+        return candidates.firstOrNull { it.notification.category == Notification.CATEGORY_NAVIGATION }
+            ?: candidates.firstOrNull { sbn ->
+                val text = sbn.notification.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+                val title = sbn.notification.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+                !text.contains("offline", ignoreCase = true) &&
+                    !text.contains("download", ignoreCase = true) &&
+                    !text.contains("mengunduh", ignoreCase = true) &&
+                    !title.contains("offline", ignoreCase = true) &&
+                    !title.contains("download", ignoreCase = true) &&
+                    !title.contains("mengunduh", ignoreCase = true)
+            }
+    }
 }

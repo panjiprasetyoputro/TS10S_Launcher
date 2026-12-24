@@ -28,10 +28,14 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +55,7 @@ import com.panji.headunitlauncher.data.telemetry.GpsTelemetryRepository
 import com.panji.headunitlauncher.data.topway.CandidateTarget
 import com.panji.headunitlauncher.data.topway.TopwaySlot
 import com.panji.headunitlauncher.ui.HeadunitUiState
+import com.panji.headunitlauncher.ui.theme.HeadunitRadii
 import com.panji.headunitlauncher.ui.theme.LocalHeadunitColors
 import com.panji.headunitlauncher.ui.theme.liquidGlass
 
@@ -181,7 +186,7 @@ fun SettingsScreen(
                             val selected = uiState.preferences.accentColor == preset
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .size(44.dp)
                                     .clip(CircleShape)
                                     .background(Color(preset.hex))
                                     .border(
@@ -189,7 +194,7 @@ fun SettingsScreen(
                                         color = if (selected) colors.primaryText else colors.cardBorder,
                                         shape = CircleShape,
                                     )
-                                    .clickable { onSetAccentColor(preset) },
+                                    .clickable(role = Role.Button) { onSetAccentColor(preset) },
                             )
                         }
                     }
@@ -473,7 +478,17 @@ fun SettingsScreen(
                     )
                 }
 
-                val canWriteSettings = Settings.System.canWrite(context)
+                val lifecycleOwner = LocalLifecycleOwner.current
+                var canWriteSettings by remember { mutableStateOf(Settings.System.canWrite(context)) }
+                DisposableEffect(lifecycleOwner, context) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) {
+                            canWriteSettings = Settings.System.canWrite(context)
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -705,7 +720,7 @@ private fun SettingsCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .liquidGlass(shape = RoundedCornerShape(20.dp))
+            .liquidGlass(shape = RoundedCornerShape(HeadunitRadii.large))
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -737,7 +752,7 @@ private fun OptionRow(
                 Box(
                     modifier = Modifier
                         .liquidGlass(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(HeadunitRadii.small),
                             elevated = !selected,
                             accentTint = if (selected) colors.accent else null,
                         )
@@ -765,7 +780,7 @@ private fun SystemActionPill(
     val colors = LocalHeadunitColors.current
     Box(
         modifier = modifier
-            .liquidGlass(shape = RoundedCornerShape(14.dp), accentTint = colors.accent)
+            .liquidGlass(shape = RoundedCornerShape(HeadunitRadii.small), accentTint = colors.accent)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,

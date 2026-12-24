@@ -44,6 +44,8 @@ class MainActivity : ComponentActivity() {
         HeadunitViewModel.Factory(application as HeadunitLauncherApp)
     }
 
+    private var hasAutoRequestedLocation = false
+
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { grants ->
@@ -70,7 +72,10 @@ class MainActivity : ComponentActivity() {
             },
         )
 
-        requestLocationPermissionIfNeeded()
+        if (!hasAutoRequestedLocation) {
+            hasAutoRequestedLocation = true
+            requestLocationPermissionIfNeeded()
+        }
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -127,6 +132,7 @@ class MainActivity : ComponentActivity() {
                                 onRequestLocationPermission = ::requestLocationPermissionIfNeeded,
                                 onOpenLocationSettings = { viewModel.openLocationSettings(this@MainActivity) },
                                 onLaunchTopwaySlot = viewModel::launchTopwaySlot,
+                                onLaunchPackage = viewModel::launchPackage,
                                 onRefreshWeather = viewModel::refreshWeather,
                                 onToggleNightDim = viewModel::toggleNightDim,
                             )

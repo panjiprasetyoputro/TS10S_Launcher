@@ -105,11 +105,12 @@ class WeatherRepository(private val context: Context) {
         }
 
         val coords = resolveCoordinates() ?: return
-        lastFetchMillis = now
 
         val info = withContext(Dispatchers.IO) {
             fetchFromOpenMeteo(coords.first, coords.second)
         } ?: return
+
+        lastFetchMillis = now
 
         val (condition, label) = mapWeatherCode(info.weatherCode)
         val newState = WeatherState(

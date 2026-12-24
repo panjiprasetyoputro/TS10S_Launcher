@@ -5,14 +5,18 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.os.Build
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class AppEntry(
@@ -35,11 +39,18 @@ object AppIconCache {
         cache.put(key, bitmap)
         return bitmap
     }
+
+    fun evictPackage(packageName: String) {
+        val prefix = "$packageName@"
+        val keys = cache.snapshot().keys.filter { it.startsWith(prefix) }
+        keys.forEach { cache.remove(it) }
+    }
 }
 
 class InstalledAppsRepository(private val context: Context) {
 
     private val packageManager = context.packageManager
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _apps = MutableStateFlow<List<AppEntry>>(emptyList())
     val apps: StateFlow<List<AppEntry>> = _apps.asStateFlow()
 
@@ -48,7 +59,12 @@ class InstalledAppsRepository(private val context: Context) {
 
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
-            loadAppsAsync()
+            intent?.data?.schemeSpecificPart?.let { pkg ->
+                AppIconCache.evictPackage(pkg)
+            }
+            scope.launch {
+                loadApps()
+            }
         }
     }
     private var receiverRegistered = false
@@ -61,7 +77,11 @@ class InstalledAppsRepository(private val context: Context) {
             addAction(Intent.ACTION_PACKAGE_CHANGED)
             addDataScheme("package")
         }
-        context.registerReceiver(packageReceiver, filter)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(packageReceiver, filter, Context.RECEIVER_EXPORTED)
+        } else {
+            context.registerReceiver(packageReceiver, filter)
+        }
         receiverRegistered = true
     }
 
@@ -95,28 +115,6 @@ class InstalledAppsRepository(private val context: Context) {
         _apps.value = entries
         _isLoading.value = false
         entries
-    }
-
-    private fun loadAppsAsync() {
-        // Triggered from BroadcastReceiver; callers observing apps flow will refresh on next coroutine load
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val resolved = packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
-        val selfPkg = context.packageName
-        _apps.value = resolved
-            .filter { it.activityInfo.packageName != selfPkg }
-            .distinctBy { it.activityInfo.packageName }
-            .map { info ->
-                val pkg = info.activityInfo.packageName
-                AppEntry(
-                    packageName = pkg,
-                    label = info.loadLabel(packageManager)?.toString().orEmpty().ifBlank { pkg },
-                    activityName = info.activityInfo.name,
-                    isTopwaySystem = pkg.startsWith("com.ts.") ||
-                        pkg.startsWith("com.tw.") ||
-                        pkg.contains("zlink", ignoreCase = true),
-                )
-            }
-            .sortedBy { it.label.lowercase() }
     }
 
     fun queryExportedActivities(packageName: String): List<String> {

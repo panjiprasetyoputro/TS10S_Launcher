@@ -2,6 +2,8 @@ package com.panji.headunitlauncher.ui.dashboard
 
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -36,12 +40,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.panji.headunitlauncher.ui.theme.HeadunitRadii
 import com.panji.headunitlauncher.ui.theme.LocalHeadunitColors
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -52,6 +60,7 @@ import kotlin.math.tan
 
 private object MapTileCache {
     private val cache = LruCache<String, ImageBitmap>(32)
+    private val inFlight = ConcurrentHashMap<String, Deferred<ImageBitmap?>>()
 
     fun get(key: String): ImageBitmap? = cache.get(key)
 
@@ -62,26 +71,43 @@ private object MapTileCache {
         val key = "$zoom/$wrappedX/$y"
         cache.get(key)?.let { return it }
 
-        val bitmap = withContext(Dispatchers.IO) {
-            runCatching {
-                val url = URL("https://tile.openstreetmap.org/$zoom/$wrappedX/$y.png")
-                val conn = (url.openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 4_000
-                    readTimeout = 4_000
-                    setRequestProperty(
-                        "User-Agent",
-                        "TS10SAutoLauncher/1.1 (+https://github.com/panjiprasetyoputro/TS10S_Launcher)",
-                    )
-                }
-                try {
-                    if (conn.responseCode != HttpURLConnection.HTTP_OK) return@runCatching null
-                    conn.inputStream.use { stream ->
-                        BitmapFactory.decodeStream(stream)?.asImageBitmap()
+        val existing = inFlight[key]
+        if (existing != null && existing.isActive) {
+            return existing.await()
+        }
+
+        val bitmap = coroutineScope {
+            val deferred = async(Dispatchers.IO) {
+                runCatching {
+                    val url = URL("https://tile.openstreetmap.org/$zoom/$wrappedX/$y.png")
+                    val conn = (url.openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 4_000
+                        readTimeout = 4_000
+                        setRequestProperty(
+                            "User-Agent",
+                            "TopwayMiniLauncher/1.2.1 (+https://github.com/panjiprasetyoputro/TS10S_Launcher)",
+                        )
                     }
-                } finally {
-                    conn.disconnect()
-                }
-            }.getOrNull()
+                    try {
+                        if (conn.responseCode != HttpURLConnection.HTTP_OK) return@runCatching null
+                        conn.inputStream.use { stream ->
+                            BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                        }
+                    } finally {
+                        conn.disconnect()
+                    }
+                }.getOrNull()
+            }
+            val prev = inFlight.putIfAbsent(key, deferred)
+            if (prev != null && prev.isActive) {
+                deferred.cancel()
+                return@coroutineScope prev.await()
+            }
+            try {
+                deferred.await()
+            } finally {
+                inFlight.remove(key, deferred)
+            }
         } ?: return null
 
         cache.put(key, bitmap)
@@ -101,7 +127,21 @@ fun LiveMiniMapBackdrop(
     val colors = LocalHeadunitColors.current
     val zoom = 16
     var tileRevision by remember { mutableIntStateOf(0) }
-    var tileTimedOut by remember(latitude, longitude) { mutableStateOf(false) }
+
+    // Unwrap bearing across 0°/360° so rotation always takes the shortest arc
+    var unwrappedBearing by remember { mutableFloatStateOf(bearingDegrees) }
+    LaunchedEffect(bearingDegrees) {
+        val currentMod = ((unwrappedBearing % 360f) + 360f) % 360f
+        var delta = bearingDegrees - currentMod
+        if (delta > 180f) delta -= 360f
+        if (delta < -180f) delta += 360f
+        unwrappedBearing += delta
+    }
+    val smoothBearing by animateFloatAsState(
+        targetValue = unwrappedBearing,
+        animationSpec = tween(durationMillis = 450),
+        label = "mapHeading",
+    )
 
     // Invert + 180deg hue-rotate so OSM raster tiles match dark mode without an API key
     val darkTileFilter = remember {
@@ -128,9 +168,11 @@ fun LiveMiniMapBackdrop(
             Triple(xFloat, yFloat, Pair(floor(xFloat).toInt(), floor(yFloat).toInt()))
         }
     }
+    val centerTile = tileCoords?.third
+    var tileTimedOut by remember(centerTile) { mutableStateOf(false) }
 
-    LaunchedEffect(tileCoords) {
-        val center = tileCoords?.third ?: return@LaunchedEffect
+    LaunchedEffect(centerTile) {
+        val center = centerTile ?: return@LaunchedEffect
         tileTimedOut = false
         val timeoutJob = launch {
             delay(3_500)
@@ -151,8 +193,8 @@ fun LiveMiniMapBackdrop(
         }
     }
 
-    val hasAnyCachedTile = remember(tileCoords, tileRevision) {
-        val center = tileCoords?.third ?: return@remember false
+    val hasAnyCachedTile = remember(centerTile, tileRevision) {
+        val center = centerTile ?: return@remember false
         val maxTile = 1 shl zoom
         (-1..1).any { dx ->
             (-1..1).any { dy ->
@@ -163,58 +205,59 @@ fun LiveMiniMapBackdrop(
         }
     }
 
-    Box(modifier = modifier) {
+    Box(modifier = modifier.clipToBounds()) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             // Read tileRevision to re-draw as tiles stream in
             @Suppress("UNUSED_EXPRESSION")
             tileRevision
 
-            val tileSizePx = 256
+            val tileSizePx = 360
+            val centerPt = Offset(size.width * 0.5f, size.height * 0.55f)
             if (tileCoords != null) {
                 val (xFloat, yFloat, center) = tileCoords
                 val fracX = (xFloat - center.first).toFloat()
                 val fracY = (yFloat - center.second).toFloat()
-                val originX = size.width * 0.5f - fracX * tileSizePx
-                val originY = size.height * 0.55f - fracY * tileSizePx
+                val originX = centerPt.x - fracX * tileSizePx
+                val originY = centerPt.y - fracY * tileSizePx
 
-                val maxTile = 1 shl zoom
-                for (dx in -1..1) {
-                    for (dy in -1..1) {
-                        val tx = (((center.first + dx) % maxTile) + maxTile) % maxTile
-                        val ty = center.second + dy
-                        val key = "$zoom/$tx/$ty"
-                        val bmp = MapTileCache.get(key) ?: continue
-                        val dstX = (originX + dx * tileSizePx).roundToInt()
-                        val dstY = (originY + dy * tileSizePx).roundToInt()
-                        val baseAlpha = if (isDark) 0.78f else 0.68f
-                        drawImage(
-                            image = bmp,
-                            dstOffset = IntOffset(dstX, dstY),
-                            dstSize = IntSize(tileSizePx, tileSizePx),
-                            alpha = if (isNightDimmed) baseAlpha * 0.45f else baseAlpha,
-                            colorFilter = if (isDark) darkTileFilter else null,
-                        )
+                // Heading-up rotation: rotate map tiles by -bearing so travel direction points up
+                rotate(degrees = -smoothBearing, pivot = centerPt) {
+                    val maxTile = 1 shl zoom
+                    for (dx in -1..1) {
+                        for (dy in -1..1) {
+                            val tx = (((center.first + dx) % maxTile) + maxTile) % maxTile
+                            val ty = center.second + dy
+                            val key = "$zoom/$tx/$ty"
+                            val bmp = MapTileCache.get(key) ?: continue
+                            val dstX = (originX + dx * tileSizePx).roundToInt()
+                            val dstY = (originY + dy * tileSizePx).roundToInt()
+                            val baseAlpha = if (isDark) 0.78f else 0.68f
+                            drawImage(
+                                image = bmp,
+                                dstOffset = IntOffset(dstX, dstY),
+                                dstSize = IntSize(tileSizePx, tileSizePx),
+                                alpha = if (isNightDimmed) baseAlpha * 0.45f else baseAlpha,
+                                colorFilter = if (isDark) darkTileFilter else null,
+                            )
+                        }
                     }
                 }
             }
 
-            // Vehicle heading marker at map center
-            val centerPt = Offset(size.width * 0.5f, size.height * 0.55f)
+            // Fixed upward vehicle heading marker at map center
             drawCircle(
                 color = colors.accent.copy(alpha = 0.22f),
                 radius = 22f,
                 center = centerPt,
             )
-            rotate(degrees = bearingDegrees, pivot = centerPt) {
-                val arrow = Path().apply {
-                    moveTo(centerPt.x, centerPt.y - 14f)
-                    lineTo(centerPt.x + 10f, centerPt.y + 10f)
-                    lineTo(centerPt.x, centerPt.y + 5f)
-                    lineTo(centerPt.x - 10f, centerPt.y + 10f)
-                    close()
-                }
-                drawPath(arrow, color = colors.accent)
+            val arrow = Path().apply {
+                moveTo(centerPt.x, centerPt.y - 14f)
+                lineTo(centerPt.x + 10f, centerPt.y + 10f)
+                lineTo(centerPt.x, centerPt.y + 5f)
+                lineTo(centerPt.x - 10f, centerPt.y + 10f)
+                close()
             }
+            drawPath(arrow, color = colors.accent)
         }
 
         // Top/Bottom legibility scrim for turn-by-turn banner and speed footer

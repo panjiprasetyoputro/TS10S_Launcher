@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.ActivityManager
 import android.content.Context
 import android.content.pm.PackageManager
-import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -131,6 +130,7 @@ fun DashboardScreen(
     onRequestLocationPermission: () -> Unit,
     onOpenLocationSettings: () -> Unit,
     onLaunchTopwaySlot: (TopwaySlot) -> Unit,
+    onLaunchPackage: (String) -> Boolean = { false },
     onRefreshWeather: () -> Unit,
     onToggleNightDim: () -> Unit,
     modifier: Modifier = Modifier,
@@ -164,6 +164,7 @@ fun DashboardScreen(
             weather = uiState.weather,
             dashboardMode = uiState.preferences.dashboardMode,
             isNightDimmed = uiState.isNightDimmed,
+            protectedPackages = setOfNotNull(uiState.media.packageName, uiState.navigation.packageName),
             onToggleMode = {
                 val next = if (uiState.preferences.dashboardMode == DashboardMode.ENTHUSIAST) {
                     DashboardMode.MINIMALIST
@@ -200,6 +201,7 @@ fun DashboardScreen(
                         onOpenActiveMediaApp = onOpenActiveMediaApp,
                         onOpenNotificationAccess = onOpenNotificationAccess,
                         onLaunchTopwaySlot = onLaunchTopwaySlot,
+                        onLaunchPackage = onLaunchPackage,
                     )
                 }
                 DashboardMode.MINIMALIST -> {
@@ -211,7 +213,12 @@ fun DashboardScreen(
                         onSkipToQueueItem = onSkipToQueueItem,
                         onOpenActiveMediaApp = onOpenActiveMediaApp,
                         onOpenNotificationAccess = onOpenNotificationAccess,
-                        onLaunchNav = { onLaunchTopwaySlot(TopwaySlot.NAVIGATION) },
+                        onLaunchNav = {
+                            val navPkg = uiState.navigation.packageName
+                            if (navPkg.isNullOrBlank() || !onLaunchPackage(navPkg)) {
+                                onLaunchTopwaySlot(TopwaySlot.NAVIGATION)
+                            }
+                        },
                     )
                 }
             }
@@ -267,6 +274,7 @@ private fun StatusHeaderBar(
     weather: WeatherState,
     dashboardMode: DashboardMode,
     isNightDimmed: Boolean,
+    protectedPackages: Set<String> = emptySet(),
     onToggleMode: () -> Unit,
     onRequestLocationPermission: () -> Unit,
     onOpenLocationSettings: () -> Unit,
@@ -278,7 +286,7 @@ private fun StatusHeaderBar(
     val colors = LocalHeadunitColors.current
     val context = LocalContext.current
     val dateText = remember(nowMillis / 60000L) {
-        SimpleDateFormat("EEE, dd MMM yyyy", Locale("id", "ID")).format(Date(nowMillis))
+        SimpleDateFormat("EEE, dd MMM yyyy", Locale.forLanguageTag("id-ID")).format(Date(nowMillis))
     }
     val hasLocPerm = ContextCompat.checkSelfPermission(
         context,
@@ -338,6 +346,7 @@ private fun StatusHeaderBar(
             )
 
             RamUsagePill(
+                protectedPackages = protectedPackages,
                 modifier = if (isNightDimmed) Modifier.alpha(0.32f) else Modifier,
             )
 
@@ -432,7 +441,10 @@ private fun StatusHeaderBar(
 }
 
 @Composable
-private fun RamUsagePill(modifier: Modifier = Modifier) {
+private fun RamUsagePill(
+    protectedPackages: Set<String> = emptySet(),
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val colors = LocalHeadunitColors.current
@@ -504,6 +516,7 @@ private fun RamUsagePill(modifier: Modifier = Modifier) {
             usedPercent = usedPercent,
             usedGb = usedGb,
             totalGb = totalGb,
+            protectedPackages = protectedPackages,
             onRefreshRam = readMemory,
             onDismiss = { showRamDialog = false },
         )
@@ -632,6 +645,7 @@ private fun EnthusiastDashboardContent(
     onOpenActiveMediaApp: () -> Unit,
     onOpenNotificationAccess: () -> Unit,
     onLaunchTopwaySlot: (TopwaySlot) -> Unit,
+    onLaunchPackage: (String) -> Boolean = { false },
 ) {
     val secondaryAlpha = if (uiState.isNightDimmed) 0.30f else 1f
     Row(
@@ -653,7 +667,12 @@ private fun EnthusiastDashboardContent(
                     speedUnit = uiState.preferences.speedUnit,
                     speedOffsetKmh = uiState.preferences.speedOffsetKmh,
                     isNightDimmed = uiState.isNightDimmed,
-                    onOpenMaps = { onLaunchTopwaySlot(TopwaySlot.NAVIGATION) },
+                    onOpenMaps = {
+                        val navPkg = uiState.navigation.packageName
+                        if (navPkg.isNullOrBlank() || !onLaunchPackage(navPkg)) {
+                            onLaunchTopwaySlot(TopwaySlot.NAVIGATION)
+                        }
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
@@ -717,14 +736,15 @@ private fun MinimalistDashboardContent(
 ) {
     val colors = LocalHeadunitColors.current
     val useMiles = uiState.preferences.speedUnit == SpeedUnit.MPH
-    val speed = GpsTelemetryRepository.convertSpeed(
-        GpsTelemetryRepository.applySpeedOffset(uiState.telemetry.speedKmh, uiState.preferences.speedOffsetKmh),
-        useMiles,
+    val adjustedSpeedKmh = GpsTelemetryRepository.applySpeedOffset(
+        uiState.telemetry.speedKmh,
+        uiState.preferences.speedOffsetKmh,
     )
+    val speed = GpsTelemetryRepository.convertSpeed(adjustedSpeedKmh, useMiles)
     val speedWarning = uiState.preferences.speedWarningKmh
     val speedColor = when {
-        speedWarning > 0 && speed >= speedWarning + 15 -> colors.danger
-        speedWarning > 0 && speed >= speedWarning -> colors.warning
+        speedWarning > 0 && adjustedSpeedKmh >= speedWarning + 15f -> colors.danger
+        speedWarning > 0 && adjustedSpeedKmh >= speedWarning -> colors.warning
         else -> colors.primaryText
     }
     val secondaryAlpha = if (uiState.isNightDimmed) 0.30f else 1f
@@ -950,8 +970,11 @@ private fun ActiveNavigationPanel(
                 contentAlignment = Alignment.Center,
             ) {
                 if (navigation.maneuverIcon != null) {
+                    val maneuverBitmap = remember(navigation.maneuverIcon) {
+                        navigation.maneuverIcon.asImageBitmap()
+                    }
                     Image(
-                        bitmap = navigation.maneuverIcon.asImageBitmap(),
+                        bitmap = maneuverBitmap,
                         contentDescription = "Arah Belokan",
                         modifier = Modifier.size(64.dp),
                     )
@@ -1050,10 +1073,11 @@ private fun SpeedometerCockpitCard(
 ) {
     val colors = LocalHeadunitColors.current
     val useMiles = speedUnit == SpeedUnit.MPH
-    val speed = GpsTelemetryRepository.convertSpeed(
-        GpsTelemetryRepository.applySpeedOffset(telemetry.speedKmh, speedOffsetKmh),
-        useMiles,
+    val adjustedSpeedKmh = GpsTelemetryRepository.applySpeedOffset(
+        telemetry.speedKmh,
+        speedOffsetKmh,
     )
+    val speed = GpsTelemetryRepository.convertSpeed(adjustedSpeedKmh, useMiles)
     val maxGaugeSpeed = if (useMiles) 140f else 220f
     val targetFraction = (speed / maxGaugeSpeed).coerceIn(0f, 1f)
     val animatedSweep by animateFloatAsState(
@@ -1064,13 +1088,13 @@ private fun SpeedometerCockpitCard(
     var showTripB by remember { mutableStateOf(false) }
 
     val activeSpeedColor = when {
-        speedWarningKmh > 0 && speed >= speedWarningKmh + 15 -> colors.danger
-        speedWarningKmh > 0 && speed >= speedWarningKmh -> colors.warning
+        speedWarningKmh > 0 && adjustedSpeedKmh >= speedWarningKmh + 15f -> colors.danger
+        speedWarningKmh > 0 && adjustedSpeedKmh >= speedWarningKmh -> colors.warning
         else -> colors.primaryText
     }
     val activeArcColor = when {
-        speedWarningKmh > 0 && speed >= speedWarningKmh + 15 -> colors.danger
-        speedWarningKmh > 0 && speed >= speedWarningKmh -> colors.warning
+        speedWarningKmh > 0 && adjustedSpeedKmh >= speedWarningKmh + 15f -> colors.danger
+        speedWarningKmh > 0 && adjustedSpeedKmh >= speedWarningKmh -> colors.warning
         else -> colors.accent
     }
 
@@ -1115,13 +1139,14 @@ private fun SpeedometerCockpitCard(
             ) {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(HeadunitRadii.small))
                         .background(colors.background.copy(alpha = 0.55f))
-                        .border(0.75.dp, colors.cardBorder.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                        .clickable(onClick = onLaunchCamera)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .border(0.75.dp, colors.cardBorder.copy(alpha = 0.5f), RoundedCornerShape(HeadunitRadii.small))
+                        .clickable(role = Role.Button, onClick = onLaunchCamera)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(Icons.Rounded.CameraAlt, contentDescription = "Kamera", tint = colors.primaryText, modifier = Modifier.size(16.dp))
                     Text(text = "Kamera", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -1129,10 +1154,11 @@ private fun SpeedometerCockpitCard(
 
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(HeadunitRadii.small))
                         .background(colors.accentSoft)
-                        .border(0.75.dp, colors.accent.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-                        .clickable(onClick = onLaunchNav)
+                        .border(0.75.dp, colors.accent.copy(alpha = 0.4f), RoundedCornerShape(HeadunitRadii.small))
+                        .clickable(role = Role.Button, onClick = onLaunchNav)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1416,8 +1442,11 @@ private fun UniversalMediaCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         if (media.artwork != null) {
+                            val artworkBitmap = remember(media.artwork) {
+                                media.artwork.asImageBitmap()
+                            }
                             Image(
-                                bitmap = media.artwork.asImageBitmap(),
+                                bitmap = artworkBitmap,
                                 contentDescription = media.title,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),

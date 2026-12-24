@@ -31,6 +31,7 @@ import com.panji.headunitlauncher.data.topway.TopwayAppRegistry
 import com.panji.headunitlauncher.data.topway.TopwaySlot
 import com.panji.headunitlauncher.data.weather.WeatherRepository
 import com.panji.headunitlauncher.data.weather.WeatherState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +40,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -79,7 +82,21 @@ class HeadunitViewModel(
     val currentDestination: StateFlow<LauncherDestination> = _currentDestination
 
     private val _isNightDimmed = MutableStateFlow(false)
+    private val _brightnessSyncTick = MutableStateFlow(0)
     private var hasAutoResumedThisSession = false
+
+    private val resolvedTopwaySlots: StateFlow<Map<TopwaySlot, ResolvedTopwaySlot>> = combine(
+        preferencesRepository.preferencesFlow.map { it.topwayOverrides }.distinctUntilChanged(),
+        installedAppsRepository.apps.map { apps -> apps.map { it.packageName } }.distinctUntilChanged(),
+    ) { overrides, _ ->
+        topwayAppRegistry.resolveAll(overrides)
+    }
+        .flowOn(Dispatchers.IO)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyMap(),
+        )
 
     val uiState: StateFlow<HeadunitUiState> = combine(
         preferencesRepository.preferencesFlow,
@@ -91,6 +108,7 @@ class HeadunitViewModel(
         _isNightDimmed,
         installedAppsRepository.apps,
         installedAppsRepository.isLoading,
+        resolvedTopwaySlots,
     ) { values ->
         val prefs = values[0] as LauncherPreferences
         val telemetry = values[1] as TelemetryState
@@ -102,7 +120,8 @@ class HeadunitViewModel(
         @Suppress("UNCHECKED_CAST")
         val apps = values[7] as List<AppEntry>
         val isLoadingApps = values[8] as Boolean
-        val resolvedSlots = topwayAppRegistry.resolveAll(prefs.topwayOverrides)
+        @Suppress("UNCHECKED_CAST")
+        val resolvedSlots = values[9] as Map<TopwaySlot, ResolvedTopwaySlot>
         HeadunitUiState(
             preferences = prefs,
             telemetry = telemetry,
@@ -131,17 +150,25 @@ class HeadunitViewModel(
             }
         }
         viewModelScope.launch {
+            preferencesRepository.preferencesFlow
+                .map { it.themeMode == ThemeMode.AUTO_MCU }
+                .distinctUntilChanged()
+                .collect { shouldPoll ->
+                    mcuIlluminationRepository.setPollingEnabled(shouldPoll)
+                }
+        }
+        viewModelScope.launch {
             combine(
                 preferencesRepository.preferencesFlow,
                 mcuIlluminationRepository.isHeadlightNight,
-            ) { prefs, isNight ->
-                Triple(
-                    prefs.themeMode == ThemeMode.AUTO_MCU && prefs.mcuBrightnessSync,
-                    isNight,
-                    if (isNight) prefs.nightBrightness else prefs.dayBrightness,
-                )
-            }.distinctUntilChanged().collect { (enabled, _, targetBrightness) ->
-                if (enabled && Settings.System.canWrite(appContext)) {
+                _brightnessSyncTick,
+            ) { prefs, isNight, _ ->
+                val enabled = prefs.themeMode == ThemeMode.AUTO_MCU && prefs.mcuBrightnessSync
+                val targetBrightness = if (isNight) prefs.nightBrightness else prefs.dayBrightness
+                val canWrite = Settings.System.canWrite(appContext)
+                Triple(enabled && canWrite, isNight, targetBrightness)
+            }.distinctUntilChanged().collect { (shouldApply, _, targetBrightness) ->
+                if (shouldApply) {
                     runCatching {
                         Settings.System.putInt(
                             appContext.contentResolver,
@@ -173,6 +200,7 @@ class HeadunitViewModel(
         mcuIlluminationRepository.start()
         weatherRepository.start()
         installedAppsRepository.registerPackageWatcher()
+        _brightnessSyncTick.value++
         viewModelScope.launch {
             installedAppsRepository.loadApps()
         }
@@ -188,11 +216,16 @@ class HeadunitViewModel(
     }
 
     fun onStop() {
-        gpsTelemetryRepository.stop()
+        // Keep GPS telemetry alive so Trip A/B continue recording while Maps/Waze/ZLink is in foreground
         mediaSessionRepository.stop()
         mcuIlluminationRepository.stop()
         weatherRepository.stop()
         installedAppsRepository.unregisterPackageWatcher()
+    }
+
+    override fun onCleared() {
+        gpsTelemetryRepository.stop()
+        super.onCleared()
     }
 
     fun onConfigurationChanged(newConfig: Configuration) {
@@ -209,6 +242,14 @@ class HeadunitViewModel(
     fun mediaPrevious() = mediaSessionRepository.skipToPrevious()
     fun skipToQueueItem(queueId: Long) = mediaSessionRepository.skipToQueueItem(queueId)
     fun openActiveMediaApp() = mediaSessionRepository.openActiveMediaApp()
+
+    fun launchPackage(packageName: String): Boolean {
+        val launched = topwayAppRegistry.launchTarget(CandidateTarget(packageName))
+        if (!launched) {
+            _toastEvents.tryEmit("Gagal membuka $packageName")
+        }
+        return launched
+    }
 
     fun launchTopwaySlot(slot: TopwaySlot) {
         val override = uiState.value.preferences.topwayOverrides[slot]

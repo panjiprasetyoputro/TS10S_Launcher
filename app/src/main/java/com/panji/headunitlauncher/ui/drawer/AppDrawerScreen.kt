@@ -35,8 +35,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -210,8 +214,10 @@ fun AppDrawerScreen(
                     val isPinned = pinnedSet.contains(app.packageName)
                     val shape = RoundedCornerShape(18.dp)
                     val context = LocalContext.current
-                    val bitmap = remember(app.packageName) {
-                        AppIconCache.getOrLoad(context, app.packageName, 128)
+                    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = app.packageName) {
+                        value = withContext(Dispatchers.IO) {
+                            AppIconCache.getOrLoad(context, app.packageName, 128)
+                        }
                     }
 
                     Box(
@@ -240,9 +246,10 @@ fun AppDrawerScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            if (bitmap != null) {
+                            val currentBitmap = bitmap
+                            if (currentBitmap != null) {
                                 Image(
-                                    bitmap = bitmap,
+                                    bitmap = currentBitmap,
                                     contentDescription = app.label,
                                     modifier = Modifier.size(54.dp),
                                 )
