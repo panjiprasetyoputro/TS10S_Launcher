@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -119,12 +120,13 @@ fun AppDrawerScreen(
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.secondaryText) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Clear",
-                            tint = colors.secondaryText,
-                            modifier = Modifier.clickable { searchQuery = "" },
-                        )
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Hapus pencarian",
+                                tint = colors.secondaryText,
+                            )
+                        }
                     }
                 },
                 singleLine = true,
@@ -214,7 +216,11 @@ fun AppDrawerScreen(
                     val isPinned = pinnedSet.contains(app.packageName)
                     val shape = RoundedCornerShape(18.dp)
                     val context = LocalContext.current
-                    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = app.packageName) {
+                    val bitmap by produceState<ImageBitmap?>(
+                        initialValue = null,
+                        key1 = app.packageName,
+                        key2 = uiState.iconRevision,
+                    ) {
                         value = withContext(Dispatchers.IO) {
                             AppIconCache.getOrLoad(context, app.packageName, 128)
                         }

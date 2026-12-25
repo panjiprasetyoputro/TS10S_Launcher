@@ -49,4 +49,20 @@ class GpsTelemetryRepositoryTest {
         assertEquals("05m", GpsTelemetryRepository.formatDuration(300L))
         assertEquals("1h 05m", GpsTelemetryRepository.formatDuration(3900L))
     }
+
+    @Test
+    fun `applySpeedOffset keeps stationary speed at zero and clamps negative result`() {
+        assertEquals(0f, GpsTelemetryRepository.applySpeedOffset(0.5f, offsetKmh = 5), 0.001f)
+        assertEquals(0f, GpsTelemetryRepository.applySpeedOffset(4f, offsetKmh = -10), 0.001f)
+        assertEquals(65f, GpsTelemetryRepository.applySpeedOffset(60f, offsetKmh = 5), 0.001f)
+        assertEquals(57f, GpsTelemetryRepository.applySpeedOffset(60f, offsetKmh = -3), 0.001f)
+    }
+
+    @Test
+    fun `isFixStale flags LOCKED fix older than timeout`() {
+        assertFalse(GpsTelemetryRepository.isFixStale(GpsStatus.SEARCHING, 1_000L, 10_000L))
+        assertFalse(GpsTelemetryRepository.isFixStale(GpsStatus.LOCKED, 0L, 10_000L))
+        assertFalse(GpsTelemetryRepository.isFixStale(GpsStatus.LOCKED, 5_000L, 10_000L))
+        assertTrue(GpsTelemetryRepository.isFixStale(GpsStatus.LOCKED, 1_000L, 8_000L))
+    }
 }

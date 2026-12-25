@@ -71,9 +71,7 @@ object NavigationStateRepository {
         // Ignore non-navigation ongoing notifications such as offline map downloads
         val isExplicitNav = category == Notification.CATEGORY_NAVIGATION
         if (!isExplicitNav && cleanTitle.isBlank()) return null
-        if (cleanTitle.contains("offline", ignoreCase = true) ||
-            cleanTitle.contains("download", ignoreCase = true)
-        ) {
+        if (!isExplicitNav && isDownloadOrOfflineNoise(cleanTitle, cleanText)) {
             return null
         }
 
@@ -86,5 +84,12 @@ object NavigationStateRepository {
             etaOrDistance = if (cleanTitle.isNotBlank()) cleanText else cleanSub,
             subInfo = if (cleanTitle.isNotBlank()) cleanSub else "",
         )
+    }
+
+    private fun isDownloadOrOfflineNoise(title: String, text: String): Boolean {
+        val keywords = listOf("offline", "download", "mengunduh")
+        return keywords.any { kw ->
+            title.contains(kw, ignoreCase = true) || text.contains(kw, ignoreCase = true)
+        }
     }
 }

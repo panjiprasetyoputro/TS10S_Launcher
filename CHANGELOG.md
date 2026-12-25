@@ -2,6 +2,24 @@
 
 All notable changes to **Topway Mini Launcher** (formerly **TS10S Auto Launcher**) are documented in this file.
 
+## [v1.2.2] - 2026-12-25
+
+### Fixed
+- **P0 — Physical HOME Button Navigation** (`MainActivity`): Overrode `onNewIntent` so pressing Home while on Settings/App Drawer returns the `singleTask` activity straight to the Dashboard.
+- **P0 — Monotonic Trip Duration** (`GpsTelemetryRepository`): Switched Trip A/B duration tracking from `System.currentTimeMillis()` to `SystemClock.elapsedRealtime()` so RTC/NTP/GPS clock jumps cannot corrupt recorded durations.
+- **P1 — Stale GPS Timeout** (`GpsTelemetryRepository`): Automatically resets `speedKmh` to `0` and status to `SEARCHING` when no GPS fix arrives for > 6 seconds (tunnels/basements).
+- **P1 — Android 12 Location Permission Sync** (`MainActivity`, `DashboardScreen`): Distinguishes `GPS Kasar` (`COARSE`-only) from `Izinkan GPS` and opens App Info when permission is permanently denied.
+- **P1 — Navigation Notification Filtering** (`HeadunitNotificationListenerService`, `NavigationStateRepository`): Filters `FLAG_GROUP_SUMMARY` and routes `onNotificationPosted` through `selectBestNavigationNotification`; blocks Indonesian `"mengunduh"` / `"offline"` / `"download"` noise in both title and text.
+- **P1 — Honest & Safe RAM Cleanup** (`DashboardQuickTools`): Excludes `FLAG_SYSTEM`, `com.android.bluetooth`, `com.android.phone`, `com.android.providers.*`, `com.sprd.*`, `com.unisoc.*`, and the active IME; uses `IMPORTANCE_CACHED` and reports actual background-process / freed-MB metrics.
+- **P1 — Async Quick Dock Icons & Cache Invalidation** (`QuickDock`, `InstalledAppsRepository`, `AppDrawerScreen`): Loads Quick Dock icons via `produceState` on `Dispatchers.IO` at unified `128px`, adds `iconRevision` invalidation, and guards `loadApps()` with a `Mutex`.
+- **P1 — Brightness Slider Throttling** (`DashboardQuickTools`, `SettingsScreen`): Throttles `Settings.System.putInt` (~65ms) while dragging and commits DataStore preferences only on `onValueChangeFinished`.
+- **P1 — Topway Hidden Package Discovery** (`InstalledAppsRepository`, `SettingsScreen`): Added `mappableApps` including Topway/Unisoc system packages without `CATEGORY_LAUNCHER` (`Topway: ON/OFF` toggle) and filters sub-activities by `exported && permission == null`.
+- **P1 — Bottom Dock Speedometer Overlap** (`DashboardScreen`): Uses `BoxWithConstraints` to scale the arc gauge (`172dp`) and Suzuki Ertiga silhouette (`116dp`) when `maxHeight < 370dp` on `1280 × 720` with `DockPosition.BOTTOM`.
+- **P2 — Polish, Efficiency & Accuracy**: Weather cooldown bypass on > 5 km GPS jumps and null-key cache cleanup (`WeatherRepository`); cached `SystemProperties.get` method and `Dispatchers.IO` polling (`McuIlluminationRepository`); initial `positionMs` interpolation (`MediaSessionRepository`); cached target launch in `launchTopwaySlot` (`HeadunitViewModel`); maneuver icon bitmap reuse; `remember(media.artwork)` for background artwork; `speedOffsetKmh` applied to Trip `"Maks"`; `"Peringatan Kecepatan (km/h)"` label fix; MCU brightness sync UI guard with `"Pakai MCU"` action; immersive system bars on Night Clock Screensaver dialog; flexible `StatusHeaderBar` (`heightIn(min = 56.dp)`, `Ellipsis`); enlarged `44dp` touch targets, `Role.Button`, accent swatch `semantics`, and duplicate click removal on `ActiveNavigationPanel`.
+
+### Added
+- **Unit & Compose UI Tests**: Added `McuIlluminationAndThemeTest`, extended `GpsTelemetryRepositoryTest`, `NavigationStateRepositoryTest`, `WeatherRepositoryTest`, and `LauncherSafetyAndPrefsTest`, and added `DashboardLayoutTest` (`androidTest` with `ui-test-junit4` & `ui-test-manifest`).
+
 ## [v1.2.1] - 2026-12-24
 
 ### Added

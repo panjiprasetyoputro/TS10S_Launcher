@@ -4,11 +4,17 @@ import android.app.ActivityManager
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.Settings
 import android.widget.Toast
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -279,10 +285,10 @@ fun RamDetailDialog(
                                 val (killedCount, freedMb) = cleanBackgroundProcesses(context, protectedPackages)
                                 isCleaning = false
                                 onRefreshRam()
-                                lastResult = if (freedMb > 0) {
-                                    "Selesai: $killedCount aplikasi dihentikan (~$freedMb MB bebas)."
-                                } else {
-                                    "Selesai: $killedCount aplikasi background dibersihkan."
+                                lastResult = when {
+                                    freedMb > 0 -> "Selesai: ~$freedMb MB RAM dibebaskan ($killedCount proses background)."
+                                    killedCount > 0 -> "Selesai: $killedCount proses background diminta berhenti."
+                                    else -> "Tidak ada proses background berlebih saat ini."
                                 }
                             }
                         }
@@ -322,10 +328,31 @@ private suspend fun cleanBackgroundProcesses(
     val before = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.availMem
     val myPkg = context.packageName
     val pm = context.packageManager
+    val activeImePkg = runCatching {
+        Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+            ?.substringBefore('/')
+    }.getOrNull()
+    val effectiveProtected = buildSet {
+        addAll(protectedPackages)
+        if (!activeImePkg.isNullOrBlank()) add(activeImePkg)
+    }
+
+    val runningPackages = runCatching {
+        am.runningAppProcesses
+            .orEmpty()
+            .filter { it.importance >= ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED }
+            .flatMap { it.pkgList.orEmpty().toList() }
+            .toSet()
+    }.getOrDefault(emptySet())
+
     val candidates = runCatching {
         pm.getInstalledApplications(0)
+            .filter { appInfo ->
+                val isSystemApp = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                val isRunning = runningPackages.isEmpty() || appInfo.packageName in runningPackages
+                !isSystemApp && isRunning && shouldKillBackgroundPackage(appInfo.packageName, myPkg, effectiveProtected)
+            }
             .map { it.packageName }
-            .filter { pkg -> shouldKillBackgroundPackage(pkg, myPkg, protectedPackages) }
     }.getOrDefault(emptyList())
 
     var count = 0
@@ -350,6 +377,11 @@ internal fun shouldKillBackgroundPackage(
     if (pkg == selfPackage || pkg in protectedPackages) return false
     val lower = pkg.lowercase(Locale.ROOT)
     val systemOrEssential = lower.startsWith("com.android.systemui") ||
+        lower == "com.android.bluetooth" ||
+        lower == "com.android.phone" ||
+        lower.startsWith("com.android.providers.") ||
+        lower.startsWith("com.sprd.") ||
+        lower.startsWith("com.unisoc.") ||
         lower.startsWith("com.ts.") ||
         lower.startsWith("com.tw.") ||
         lower.startsWith("com.syu.") ||
@@ -392,6 +424,23 @@ fun QuickDimBrightnessDialog(
         }.getOrDefault(140)
         mutableFloatStateOf(current.toFloat().coerceIn(10f, 255f))
     }
+    var lastBrightnessWriteMs by remember { mutableStateOf(0L) }
+    val applySystemBrightness: (Int) -> Unit = { target ->
+        if (canWrite) {
+            runCatching {
+                Settings.System.putInt(
+                    context.contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL,
+                )
+                Settings.System.putInt(
+                    context.contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS,
+                    target,
+                )
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -425,20 +474,15 @@ fun QuickDimBrightnessDialog(
                         value = brightness,
                         onValueChange = { value ->
                             brightness = value
-                            if (canWrite) {
-                                runCatching {
-                                    Settings.System.putInt(
-                                        context.contentResolver,
-                                        Settings.System.SCREEN_BRIGHTNESS_MODE,
-                                        Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL,
-                                    )
-                                    Settings.System.putInt(
-                                        context.contentResolver,
-                                        Settings.System.SCREEN_BRIGHTNESS,
-                                        value.toInt(),
-                                    )
-                                }
+                            val now = SystemClock.elapsedRealtime()
+                            if (now - lastBrightnessWriteMs >= 65L) {
+                                lastBrightnessWriteMs = now
+                                applySystemBrightness(value.toInt())
                             }
+                        },
+                        onValueChangeFinished = {
+                            lastBrightnessWriteMs = SystemClock.elapsedRealtime()
+                            applySystemBrightness(brightness.toInt())
                         },
                         valueRange = 10f..255f,
                         enabled = canWrite,
@@ -642,7 +686,14 @@ fun NightClockScreensaverOverlay(
     DisposableEffect(view) {
         val previous = view.keepScreenOn
         view.keepScreenOn = true
-        onDispose { view.keepScreenOn = previous }
+        val dialogWindow = (view.parent as? DialogWindowProvider)?.window
+        val insetsController = dialogWindow?.let { WindowCompat.getInsetsController(it, view) }
+        insetsController?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        insetsController?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose {
+            view.keepScreenOn = previous
+            insetsController?.show(WindowInsetsCompat.Type.statusBars())
+        }
     }
     val timeText = remember(nowMillis / 1000L) {
         SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nowMillis))

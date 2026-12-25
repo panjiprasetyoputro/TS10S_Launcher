@@ -9,6 +9,7 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Bundle
 import android.os.Looper
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -124,6 +125,7 @@ data class TelemetryState(
 class GpsTelemetryRepository(
     private val context: Context,
     private val tripMemoryStore: TripMemoryStore = SharedPreferencesTripMemoryStore(context),
+    private val elapsedRealtimeMs: () -> Long = { SystemClock.elapsedRealtime() },
 ) {
 
     private val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -143,11 +145,12 @@ class GpsTelemetryRepository(
     val telemetry: StateFlow<TelemetryState> = _telemetry.asStateFlow()
 
     private var lastValidLocation: Location? = null
+    private var lastLocationElapsedMs: Long = 0L
     private var isListening = false
     private var tripTimerJob: Job? = null
     private var baseTripADurationSeconds: Long = initialTrip.tripADurationSeconds
     private var baseTripBDurationSeconds: Long = initialTrip.tripBDurationSeconds
-    private var tripStartMillis: Long = System.currentTimeMillis()
+    private var tripStartElapsedMs: Long = elapsedRealtimeMs()
 
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
@@ -197,7 +200,7 @@ class GpsTelemetryRepository(
             isListening = true
         }
 
-        tripStartMillis = System.currentTimeMillis()
+        tripStartElapsedMs = elapsedRealtimeMs()
         startTripTimer()
     }
 
@@ -210,7 +213,7 @@ class GpsTelemetryRepository(
         tripTimerJob = null
         baseTripADurationSeconds = _telemetry.value.tripDurationSeconds
         baseTripBDurationSeconds = _telemetry.value.tripBDurationSeconds
-        tripStartMillis = System.currentTimeMillis()
+        tripStartElapsedMs = elapsedRealtimeMs()
         lastValidLocation = null
         persistTripMemory()
     }
@@ -218,7 +221,7 @@ class GpsTelemetryRepository(
     fun resetTrip() {
         baseTripADurationSeconds = 0L
         baseTripBDurationSeconds = _telemetry.value.tripBDurationSeconds
-        tripStartMillis = System.currentTimeMillis()
+        tripStartElapsedMs = elapsedRealtimeMs()
         lastValidLocation = null
         _telemetry.update {
             it.copy(
@@ -233,7 +236,7 @@ class GpsTelemetryRepository(
     fun resetTripB() {
         baseTripADurationSeconds = _telemetry.value.tripDurationSeconds
         baseTripBDurationSeconds = 0L
-        tripStartMillis = System.currentTimeMillis()
+        tripStartElapsedMs = elapsedRealtimeMs()
         lastValidLocation = null
         _telemetry.update {
             it.copy(
@@ -264,13 +267,21 @@ class GpsTelemetryRepository(
         tripTimerJob = scope.launch {
             var tickCount = 0
             while (true) {
-                val elapsedSec = ((System.currentTimeMillis() - tripStartMillis) / 1000L).coerceAtLeast(0L)
+                val nowElapsed = elapsedRealtimeMs()
+                val elapsedSec = ((nowElapsed - tripStartElapsedMs) / 1000L).coerceAtLeast(0L)
                 val totalA = baseTripADurationSeconds + elapsedSec
                 val totalB = baseTripBDurationSeconds + elapsedSec
-                _telemetry.update {
-                    it.copy(
+                val isStale = isFixStale(
+                    currentStatus = _telemetry.value.gpsStatus,
+                    lastFixElapsedMs = lastLocationElapsedMs,
+                    nowElapsedMs = nowElapsed,
+                )
+                _telemetry.update { state ->
+                    state.copy(
                         tripDurationSeconds = totalA,
                         tripBDurationSeconds = totalB,
+                        speedKmh = if (isStale) 0f else state.speedKmh,
+                        gpsStatus = if (isStale) GpsStatus.SEARCHING else state.gpsStatus,
                     )
                 }
                 tickCount++
@@ -283,6 +294,7 @@ class GpsTelemetryRepository(
     }
 
     private fun handleLocationUpdate(location: Location) {
+        lastLocationElapsedMs = elapsedRealtimeMs()
         val rawSpeedKmh = if (location.hasSpeed()) location.speed * 3.6f else 0f
         val currentState = _telemetry.value
         val smoothedSpeed = smoothSpeedKmh(currentState.speedKmh, rawSpeedKmh)
@@ -328,6 +340,18 @@ class GpsTelemetryRepository(
         private const val MAX_ACCURACY_FOR_DISTANCE_M = 25f
         private const val MIN_MOVING_SPEED_KMH = 1.5f
         private const val KMH_TO_MPH = 0.621371f
+        internal const val GPS_STALE_TIMEOUT_MS = 6_000L
+
+        internal fun isFixStale(
+            currentStatus: GpsStatus,
+            lastFixElapsedMs: Long,
+            nowElapsedMs: Long,
+            timeoutMs: Long = GPS_STALE_TIMEOUT_MS,
+        ): Boolean {
+            return currentStatus == GpsStatus.LOCKED &&
+                lastFixElapsedMs > 0L &&
+                (nowElapsedMs - lastFixElapsedMs) > timeoutMs
+        }
 
         fun convertSpeed(speedKmh: Float, toMph: Boolean): Int {
             val value = if (toMph) speedKmh * KMH_TO_MPH else speedKmh

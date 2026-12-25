@@ -1,5 +1,6 @@
 package com.panji.headunitlauncher.data.prefs
 
+import com.panji.headunitlauncher.data.apps.InstalledAppsRepository
 import com.panji.headunitlauncher.data.topway.CandidateTarget
 import com.panji.headunitlauncher.ui.dashboard.shouldKillBackgroundPackage
 import org.junit.Assert.assertEquals
@@ -25,7 +26,20 @@ class LauncherSafetyAndPrefsTest {
         assertFalse(shouldKillBackgroundPackage("com.zjinnova.zlink", self, emptySet()))
         assertFalse(shouldKillBackgroundPackage("com.ts.MainUI", self, emptySet()))
         assertFalse(shouldKillBackgroundPackage("com.android.systemui", self, emptySet()))
+        assertFalse(shouldKillBackgroundPackage("com.android.bluetooth", self, emptySet()))
+        assertFalse(shouldKillBackgroundPackage("com.android.phone", self, emptySet()))
+        assertFalse(shouldKillBackgroundPackage("com.unisoc.engineermode", self, emptySet()))
+        assertFalse(shouldKillBackgroundPackage("com.sprd.logmanager", self, emptySet()))
         assertTrue(shouldKillBackgroundPackage("com.example.unusedapp", self, active))
+    }
+
+    @Test
+    fun `isTopwayPackage detects Topway and Unisoc headunit packages`() {
+        assertTrue(InstalledAppsRepository.isTopwayPackage("com.ts.MainUI"))
+        assertTrue(InstalledAppsRepository.isTopwayPackage("com.tw.reverse"))
+        assertTrue(InstalledAppsRepository.isTopwayPackage("com.syu.carlink"))
+        assertTrue(InstalledAppsRepository.isTopwayPackage("com.zjinnova.zlink"))
+        assertFalse(InstalledAppsRepository.isTopwayPackage("com.spotify.music"))
     }
 
     @Test

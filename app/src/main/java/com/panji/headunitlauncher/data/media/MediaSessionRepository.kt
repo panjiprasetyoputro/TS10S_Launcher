@@ -226,7 +226,7 @@ class MediaSessionRepository(private val context: Context) {
         val artwork = metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
         val durationMs = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L
-        val positionMs = playback?.position?.coerceAtLeast(0L) ?: 0L
+        val positionMs = interpolatePositionMs(playback, durationMs)
         val queueItems = runCatching {
             controller.queue.orEmpty().take(10).mapNotNull { item ->
                 val desc = item.description
@@ -267,16 +267,22 @@ class MediaSessionRepository(private val context: Context) {
                 delay(1000L)
                 val controller = activeController ?: break
                 val playback = controller.playbackState ?: break
-                val basePos = playback.position.coerceAtLeast(0L)
-                val interpolated = if (playback.state == PlaybackState.STATE_PLAYING && playback.lastPositionUpdateTime > 0L) {
-                    val elapsed = (SystemClock.elapsedRealtime() - playback.lastPositionUpdateTime).coerceAtLeast(0L)
-                    basePos + (elapsed * playback.playbackSpeed).toLong()
-                } else {
-                    basePos
-                }
-                _mediaState.update { it.copy(positionMs = interpolated.coerceIn(0L, durationMs)) }
+                val interpolated = interpolatePositionMs(playback, durationMs)
+                _mediaState.update { it.copy(positionMs = interpolated) }
             }
         }
+    }
+
+    private fun interpolatePositionMs(playback: PlaybackState?, durationMs: Long): Long {
+        if (playback == null) return 0L
+        val basePos = playback.position.coerceAtLeast(0L)
+        val raw = if (playback.state == PlaybackState.STATE_PLAYING && playback.lastPositionUpdateTime > 0L) {
+            val elapsed = (SystemClock.elapsedRealtime() - playback.lastPositionUpdateTime).coerceAtLeast(0L)
+            basePos + (elapsed * playback.playbackSpeed).toLong()
+        } else {
+            basePos
+        }
+        return if (durationMs > 0L) raw.coerceIn(0L, durationMs) else raw.coerceAtLeast(0L)
     }
 
     companion object {

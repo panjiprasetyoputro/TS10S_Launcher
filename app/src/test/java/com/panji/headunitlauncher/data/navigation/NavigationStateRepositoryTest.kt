@@ -64,4 +64,42 @@ class NavigationStateRepositoryTest {
             ),
         )
     }
+
+    @Test
+    fun `parseNavigationNotification filters Indonesian mengunduh in text and supports Waze`() {
+        assertNull(
+            NavigationStateRepository.parseNavigationNotification(
+                packageName = "com.google.android.apps.maps",
+                category = null,
+                isOngoing = true,
+                title = "Google Maps",
+                text = "Mengunduh peta offline... 45%",
+                subText = null,
+            ),
+        )
+
+        val waze = NavigationStateRepository.parseNavigationNotification(
+            packageName = "com.waze",
+            category = Notification.CATEGORY_NAVIGATION,
+            isOngoing = true,
+            title = "500 m • Lurus terus",
+            text = "Tol Jagorawi",
+            subText = "10:20",
+        )
+        assertNotNull(waze)
+        assertEquals("com.waze", waze!!.packageName)
+        NavigationStateRepository.updateFromNotification(
+            packageName = "com.waze",
+            category = Notification.CATEGORY_NAVIGATION,
+            isOngoing = true,
+            title = "500 m • Lurus terus",
+            text = "Tol Jagorawi",
+            subText = "10:20",
+            maneuverIcon = null,
+        )
+        NavigationStateRepository.clearIfPackageMatches("com.google.android.apps.maps")
+        assertTrue(NavigationStateRepository.navigationState.value.isNavigating)
+        NavigationStateRepository.clearIfPackageMatches("com.waze")
+        assertEquals(false, NavigationStateRepository.navigationState.value.isNavigating)
+    }
 }

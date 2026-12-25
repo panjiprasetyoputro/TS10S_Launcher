@@ -33,7 +33,12 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +68,7 @@ fun QuickDock(
     dockTopwaySlots: List<TopwaySlot>,
     topwaySlots: Map<TopwaySlot, ResolvedTopwaySlot>,
     pinnedApps: List<AppEntry>,
+    iconRevision: Int = 0,
     onNavigate: (LauncherDestination) -> Unit,
     onLaunchSlot: (TopwaySlot) -> Unit,
     onLaunchApp: (AppEntry) -> Unit,
@@ -130,7 +136,7 @@ fun QuickDock(
                     )
                 }
                 pinnedApps.forEach { app ->
-                    PinnedAppDockButton(app = app, onClick = { onLaunchApp(app) })
+                    PinnedAppDockButton(app = app, iconRevision = iconRevision, onClick = { onLaunchApp(app) })
                 }
             }
 
@@ -189,7 +195,7 @@ fun QuickDock(
                     )
                 }
                 pinnedApps.forEach { app ->
-                    PinnedAppDockButton(app = app, onClick = { onLaunchApp(app) })
+                    PinnedAppDockButton(app = app, iconRevision = iconRevision, onClick = { onLaunchApp(app) })
                 }
             }
 
@@ -268,13 +274,16 @@ private fun DockActionButton(
 @Composable
 private fun PinnedAppDockButton(
     app: AppEntry,
+    iconRevision: Int,
     onClick: () -> Unit,
 ) {
     val colors = LocalHeadunitColors.current
     val context = LocalContext.current
     val shape = RoundedCornerShape(HeadunitRadii.medium)
-    val bitmap = remember(app.packageName) {
-        AppIconCache.getOrLoad(context, app.packageName, 96)
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = app.packageName, key2 = iconRevision) {
+        value = withContext(Dispatchers.IO) {
+            AppIconCache.getOrLoad(context, app.packageName, 128)
+        }
     }
     val monotonePaletteFilter = remember(colors.accent, colors.isDark) {
         val grayscale = ColorMatrix().apply { setToSaturation(0f) }
@@ -309,9 +318,10 @@ private fun PinnedAppDockButton(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        if (bitmap != null) {
+        val currentBitmap = bitmap
+        if (currentBitmap != null) {
             Image(
-                bitmap = bitmap,
+                bitmap = currentBitmap,
                 contentDescription = app.label,
                 colorFilter = monotonePaletteFilter,
                 modifier = Modifier

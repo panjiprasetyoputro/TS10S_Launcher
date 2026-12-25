@@ -16,10 +16,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 enum class WeatherCondition {
     CLEAR,
@@ -65,7 +70,10 @@ class WeatherRepository(private val context: Context) {
     val weather: StateFlow<WeatherState> = _weather.asStateFlow()
 
     private var refreshJob: Job? = null
+    private val fetchMutex = Mutex()
     private var lastFetchMillis: Long = 0L
+    private var lastFetchedCoords: Pair<Double, Double>? = null
+    private var lastFetchUsedFallbackLocation: Boolean = false
     private var latestLat: Double? = null
     private var latestLon: Double? = null
 
@@ -89,8 +97,11 @@ class WeatherRepository(private val context: Context) {
         val firstCoord = latestLat == null || latestLon == null
         latestLat = latitude
         latestLon = longitude
-        if (firstCoord) {
-            scope.launch { maybeFetchWeather(force = false) }
+        val prevFetched = lastFetchedCoords
+        val movedSignificantly = prevFetched == null ||
+            haversineDistanceKm(prevFetched.first, prevFetched.second, latitude, longitude) > LOCATION_JUMP_REFRESH_KM
+        if (firstCoord && (lastFetchUsedFallbackLocation || movedSignificantly)) {
+            scope.launch { maybeFetchWeather(force = true) }
         }
     }
 
@@ -99,41 +110,51 @@ class WeatherRepository(private val context: Context) {
     }
 
     private suspend fun maybeFetchWeather(force: Boolean) {
-        val now = System.currentTimeMillis()
-        if (!force && (now - lastFetchMillis) < MIN_FETCH_COOLDOWN_MS && _weather.value.isAvailable) {
-            return
+        if (!fetchMutex.tryLock()) return
+        try {
+            val now = System.currentTimeMillis()
+            val (coords, usedFallback) = resolveCoordinatesWithSource() ?: return
+            val prevFetched = lastFetchedCoords
+            val movedSignificantly = prevFetched != null &&
+                haversineDistanceKm(prevFetched.first, prevFetched.second, coords.first, coords.second) > LOCATION_JUMP_REFRESH_KM
+            val bypassCooldown = force || movedSignificantly || (lastFetchUsedFallbackLocation && !usedFallback)
+            if (!bypassCooldown && (now - lastFetchMillis) < MIN_FETCH_COOLDOWN_MS && _weather.value.isAvailable) {
+                return
+            }
+
+            val info = withContext(Dispatchers.IO) {
+                fetchFromOpenMeteo(coords.first, coords.second)
+            } ?: return
+
+            lastFetchMillis = now
+            lastFetchedCoords = coords
+            lastFetchUsedFallbackLocation = usedFallback
+
+            val (condition, label) = mapWeatherCode(info.weatherCode)
+            val newState = WeatherState(
+                temperatureCelsius = info.temperatureCelsius,
+                feelsLikeCelsius = info.feelsLikeCelsius,
+                humidityPercent = info.humidityPercent,
+                windSpeedKmh = info.windSpeedKmh,
+                rainChancePercent = info.rainChancePercent,
+                condition = condition,
+                conditionLabel = label,
+                isDay = info.isDay,
+                updatedAtMillis = System.currentTimeMillis(),
+                isAvailable = true,
+            )
+            _weather.value = newState
+            saveCachedWeather(newState, info.weatherCode)
+        } finally {
+            fetchMutex.unlock()
         }
-
-        val coords = resolveCoordinates() ?: return
-
-        val info = withContext(Dispatchers.IO) {
-            fetchFromOpenMeteo(coords.first, coords.second)
-        } ?: return
-
-        lastFetchMillis = now
-
-        val (condition, label) = mapWeatherCode(info.weatherCode)
-        val newState = WeatherState(
-            temperatureCelsius = info.temperatureCelsius,
-            feelsLikeCelsius = info.feelsLikeCelsius,
-            humidityPercent = info.humidityPercent,
-            windSpeedKmh = info.windSpeedKmh,
-            rainChancePercent = info.rainChancePercent,
-            condition = condition,
-            conditionLabel = label,
-            isDay = info.isDay,
-            updatedAtMillis = System.currentTimeMillis(),
-            isAvailable = true,
-        )
-        _weather.value = newState
-        saveCachedWeather(newState, info.weatherCode)
     }
 
     @SuppressLint("MissingPermission")
-    private fun resolveCoordinates(): Pair<Double, Double>? {
+    private fun resolveCoordinatesWithSource(): Pair<Pair<Double, Double>, Boolean>? {
         val lat = latestLat
         val lon = latestLon
-        if (lat != null && lon != null) return lat to lon
+        if (lat != null && lon != null) return (lat to lon) to false
 
         val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
         val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -153,7 +174,7 @@ class WeatherRepository(private val context: Context) {
                 best = loc
             }
         }
-        return best?.let { it.latitude to it.longitude }
+        return best?.let { (it.latitude to it.longitude) to true }
     }
 
     private fun fetchFromOpenMeteo(lat: Double, lon: Double): WeatherInfo? {
@@ -213,10 +234,10 @@ class WeatherRepository(private val context: Context) {
             .putBoolean(KEY_IS_DAY, state.isDay)
             .putLong(KEY_UPDATED_AT, state.updatedAtMillis)
             .apply {
-                state.feelsLikeCelsius?.let { putInt(KEY_FEELS_LIKE, it) }
-                state.humidityPercent?.let { putInt(KEY_HUMIDITY, it) }
-                state.windSpeedKmh?.let { putInt(KEY_WIND, it) }
-                state.rainChancePercent?.let { putInt(KEY_RAIN_CHANCE, it) }
+                if (state.feelsLikeCelsius != null) putInt(KEY_FEELS_LIKE, state.feelsLikeCelsius) else remove(KEY_FEELS_LIKE)
+                if (state.humidityPercent != null) putInt(KEY_HUMIDITY, state.humidityPercent) else remove(KEY_HUMIDITY)
+                if (state.windSpeedKmh != null) putInt(KEY_WIND, state.windSpeedKmh) else remove(KEY_WIND)
+                if (state.rainChancePercent != null) putInt(KEY_RAIN_CHANCE, state.rainChancePercent) else remove(KEY_RAIN_CHANCE)
             }
             .apply()
     }
@@ -225,6 +246,18 @@ class WeatherRepository(private val context: Context) {
         private const val MIN_FETCH_COOLDOWN_MS = 10 * 60 * 1000L
         private const val REFRESH_INTERVAL_MS = 20 * 60 * 1000L
         private const val CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000L
+        internal const val LOCATION_JUMP_REFRESH_KM = 5.0
+
+        internal fun haversineDistanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+            val earthRadiusKm = 6371.0
+            val dLat = Math.toRadians(lat2 - lat1)
+            val dLon = Math.toRadians(lon2 - lon1)
+            val a = sin(dLat / 2) * sin(dLat / 2) +
+                cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) *
+                sin(dLon / 2) * sin(dLon / 2)
+            val c = 2 * atan2(sqrt(a), sqrt(1 - a))
+            return earthRadiusKm * c
+        }
 
         private const val KEY_TEMP = "temp_c"
         private const val KEY_FEELS_LIKE = "feels_like_c"

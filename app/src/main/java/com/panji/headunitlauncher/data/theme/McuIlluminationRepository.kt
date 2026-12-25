@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.lang.reflect.Method
 
 /**
  * Tracks vehicle headlight / illumination (ILL) state from Topway MCU signals
@@ -81,7 +83,7 @@ class McuIlluminationRepository(private val context: Context) {
         pollJob = scope.launch {
             while (true) {
                 delay(3000L)
-                refresh()
+                refreshAsync()
             }
         }
     }
@@ -103,6 +105,13 @@ class McuIlluminationRepository(private val context: Context) {
 
     fun refresh() {
         _isHeadlightNight.value = readCurrentNightState()
+    }
+
+    private fun refreshAsync() {
+        scope.launch {
+            val next = withContext(Dispatchers.IO) { readCurrentNightState() }
+            _isHeadlightNight.value = next
+        }
     }
 
     private fun readCurrentNightState(): Boolean {
@@ -129,17 +138,20 @@ class McuIlluminationRepository(private val context: Context) {
         return null
     }
 
-    @SuppressLint("PrivateApi")
     private fun readSystemProperty(key: String): String? {
         return runCatching {
-            val clazz = Class.forName("android.os.SystemProperties")
-            val method = clazz.getMethod("get", String::class.java, String::class.java)
+            val method = systemPropertiesGetMethod ?: return null
             val value = method.invoke(null, key, "") as? String
             value?.takeIf { it.isNotBlank() }
         }.getOrNull()
     }
 
     companion object {
+        @SuppressLint("PrivateApi")
+        private val systemPropertiesGetMethod: Method? = runCatching {
+            val clazz = Class.forName("android.os.SystemProperties")
+            clazz.getMethod("get", String::class.java, String::class.java)
+        }.getOrNull()
         private val MCU_ILL_ACTIONS = listOf(
             "com.tw.ill",
             "com.tw.ACTION_ILL",

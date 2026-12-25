@@ -60,6 +60,8 @@ data class HeadunitUiState(
     val isMcuHeadlightNight: Boolean = false,
     val isNightDimmed: Boolean = false,
     val installedApps: List<AppEntry> = emptyList(),
+    val mappableApps: List<AppEntry> = emptyList(),
+    val iconRevision: Int = 0,
     val isLoadingApps: Boolean = true,
     val topwaySlots: Map<TopwaySlot, ResolvedTopwaySlot> = emptyMap(),
 )
@@ -107,6 +109,8 @@ class HeadunitViewModel(
         mcuIlluminationRepository.isHeadlightNight,
         _isNightDimmed,
         installedAppsRepository.apps,
+        installedAppsRepository.mappableApps,
+        installedAppsRepository.iconRevision,
         installedAppsRepository.isLoading,
         resolvedTopwaySlots,
     ) { values ->
@@ -119,9 +123,12 @@ class HeadunitViewModel(
         val isNightDimmed = values[6] as Boolean
         @Suppress("UNCHECKED_CAST")
         val apps = values[7] as List<AppEntry>
-        val isLoadingApps = values[8] as Boolean
         @Suppress("UNCHECKED_CAST")
-        val resolvedSlots = values[9] as Map<TopwaySlot, ResolvedTopwaySlot>
+        val mappable = values[8] as List<AppEntry>
+        val iconRev = values[9] as Int
+        val isLoadingApps = values[10] as Boolean
+        @Suppress("UNCHECKED_CAST")
+        val resolvedSlots = values[11] as Map<TopwaySlot, ResolvedTopwaySlot>
         HeadunitUiState(
             preferences = prefs,
             telemetry = telemetry,
@@ -131,6 +138,8 @@ class HeadunitViewModel(
             isMcuHeadlightNight = isMcuHeadlightNight,
             isNightDimmed = isNightDimmed,
             installedApps = apps,
+            mappableApps = mappable,
+            iconRevision = iconRev,
             isLoadingApps = isLoadingApps,
             topwaySlots = resolvedSlots,
         )
@@ -141,9 +150,6 @@ class HeadunitViewModel(
     )
 
     init {
-        viewModelScope.launch {
-            installedAppsRepository.loadApps()
-        }
         viewModelScope.launch {
             gpsTelemetryRepository.telemetry.collect { telemetry ->
                 weatherRepository.updateLocation(telemetry.latitude, telemetry.longitude)
@@ -252,8 +258,13 @@ class HeadunitViewModel(
     }
 
     fun launchTopwaySlot(slot: TopwaySlot) {
-        val override = uiState.value.preferences.topwayOverrides[slot]
-        val launched = topwayAppRegistry.launchSlot(slot, override)
+        val cachedTarget = uiState.value.topwaySlots[slot]?.target
+        val launched = if (cachedTarget != null) {
+            topwayAppRegistry.launchTarget(cachedTarget)
+        } else {
+            val override = uiState.value.preferences.topwayOverrides[slot]
+            topwayAppRegistry.launchSlot(slot, override)
+        }
         if (!launched) {
             _toastEvents.tryEmit("${slot.displayName} belum terpetakan. Atur di Pengaturan > App Mapper.")
         }
@@ -367,7 +378,7 @@ class HeadunitViewModel(
         viewModelScope.launch { preferencesRepository.setNightBrightness(value) }
     }
 
-    fun queryExportedActivities(packageName: String): List<String> =
+    suspend fun queryExportedActivities(packageName: String): List<String> =
         installedAppsRepository.queryExportedActivities(packageName)
 
     class Factory(private val app: HeadunitLauncherApp) : ViewModelProvider.Factory {

@@ -14,6 +14,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -288,21 +289,30 @@ private fun StatusHeaderBar(
     val dateText = remember(nowMillis / 60000L) {
         SimpleDateFormat("EEE, dd MMM yyyy", Locale.forLanguageTag("id-ID")).format(Date(nowMillis))
     }
-    val hasLocPerm = ContextCompat.checkSelfPermission(
+    val hasFinePerm = ContextCompat.checkSelfPermission(
         context,
         Manifest.permission.ACCESS_FINE_LOCATION,
     ) == PackageManager.PERMISSION_GRANTED
+    val hasCoarsePerm = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.ACCESS_COARSE_LOCATION,
+    ) == PackageManager.PERMISSION_GRANTED
+    val hasAnyLocPerm = hasFinePerm || hasCoarsePerm
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .heightIn(min = 56.dp)
             .liquidGlass(shape = RoundedCornerShape(16.dp))
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.weight(1f, fill = false),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
@@ -324,6 +334,8 @@ private fun StatusHeaderBar(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.2.sp,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
             Text(
@@ -331,6 +343,9 @@ private fun StatusHeaderBar(
                 color = colors.primaryText,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
 
@@ -384,8 +399,10 @@ private fun StatusHeaderBar(
             }
 
             val (gpsIcon, gpsText, gpsColor) = when {
-                !hasLocPerm || telemetry.gpsStatus == GpsStatus.PERMISSION_DENIED ->
+                !hasAnyLocPerm || telemetry.gpsStatus == GpsStatus.PERMISSION_DENIED ->
                     Triple(Icons.Rounded.GpsOff, "Izinkan GPS", colors.warning)
+                !hasFinePerm ->
+                    Triple(Icons.Rounded.GpsOff, "GPS Kasar", colors.warning)
                 telemetry.gpsStatus == GpsStatus.DISABLED ->
                     Triple(Icons.Rounded.GpsOff, "GPS Off", colors.danger)
                 telemetry.gpsStatus == GpsStatus.LOCKED ->
@@ -394,7 +411,7 @@ private fun StatusHeaderBar(
                     Triple(Icons.Rounded.GpsFixed, "Mencari GPS", colors.secondaryText)
             }
 
-            val gpsClickable = !hasLocPerm ||
+            val gpsClickable = !hasFinePerm ||
                 telemetry.gpsStatus == GpsStatus.PERMISSION_DENIED ||
                 telemetry.gpsStatus == GpsStatus.DISABLED
             Row(
@@ -403,7 +420,7 @@ private fun StatusHeaderBar(
                     .clip(RoundedCornerShape(HeadunitRadii.small))
                     .background(gpsColor.copy(alpha = 0.14f))
                     .clickable(enabled = gpsClickable, role = Role.Button) {
-                        if (!hasLocPerm || telemetry.gpsStatus == GpsStatus.PERMISSION_DENIED) {
+                        if (!hasFinePerm || telemetry.gpsStatus == GpsStatus.PERMISSION_DENIED) {
                             onRequestLocationPermission()
                         } else {
                             onOpenLocationSettings()
@@ -941,7 +958,6 @@ private fun ActiveNavigationPanel(
                     .heightIn(min = 44.dp)
                     .clip(RoundedCornerShape(HeadunitRadii.small))
                     .background(colors.accent)
-                    .clickable(role = Role.Button, onClick = onOpenMaps)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1170,16 +1186,22 @@ private fun SpeedometerCockpitCard(
         }
 
         // Center Arc Gauge with cleanly separated Suzuki Ertiga 2024 silhouette below
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
             contentAlignment = Alignment.Center,
         ) {
+            val isCompactVertical = maxHeight < 370.dp
+            val arcDiameter = if (isCompactVertical) 172.dp else 216.dp
+            val speedFontSize = if (isCompactVertical) 56.sp else 72.sp
+            val ertigaWidth = if (isCompactVertical) 216.dp else 268.dp
+            val ertigaHeight = if (isCompactVertical) 116.dp else 148.dp
+
             Box(
                 modifier = Modifier
-                    .width(268.dp)
-                    .height(148.dp)
+                    .width(ertigaWidth)
+                    .height(ertigaHeight)
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 6.dp)
                     .alpha(if (isNightDimmed) 0.14f else 1f),
@@ -1215,8 +1237,8 @@ private fun SpeedometerCockpitCard(
                 contentAlignment = Alignment.Center,
             ) {
                 val trackColor = colors.cardBorder
-                Canvas(modifier = Modifier.size(216.dp)) {
-                    val strokeWidth = 16.dp.toPx()
+                Canvas(modifier = Modifier.size(arcDiameter)) {
+                    val strokeWidth = if (isCompactVertical) 13.dp.toPx() else 16.dp.toPx()
                     val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
                     val topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
 
@@ -1251,9 +1273,9 @@ private fun SpeedometerCockpitCard(
                     Text(
                         text = speed.toString(),
                         color = activeSpeedColor,
-                        fontSize = 72.sp,
+                        fontSize = speedFontSize,
                         fontWeight = FontWeight.Bold,
-                        lineHeight = 72.sp,
+                        lineHeight = speedFontSize,
                     )
                     Text(
                         text = speedUnit.label.uppercase(),
@@ -1270,6 +1292,7 @@ private fun SpeedometerCockpitCard(
         val tripDistance = if (showTripB) telemetry.tripBDistanceMeters else telemetry.tripDistanceMeters
         val tripDuration = if (showTripB) telemetry.tripBDurationSeconds else telemetry.tripDurationSeconds
         val tripMax = if (showTripB) telemetry.tripBMaxSpeedKmh else telemetry.maxSpeedKmh
+        val adjustedTripMax = GpsTelemetryRepository.applySpeedOffset(tripMax, speedOffsetKmh)
         val tripBKm = telemetry.tripBDistanceMeters / 1000f
         val serviceDueSoon = serviceIntervalKm > 0 && (serviceIntervalKm - tripBKm) <= 500f
 
@@ -1284,9 +1307,10 @@ private fun SpeedometerCockpitCard(
         ) {
             Row(
                 modifier = Modifier
+                    .heightIn(min = 44.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable { showTripB = !showTripB }
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                    .clickable(role = Role.Button) { showTripB = !showTripB }
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -1313,7 +1337,7 @@ private fun SpeedometerCockpitCard(
             )
             TelemetryStatItem(
                 label = "Maks",
-                value = "${GpsTelemetryRepository.convertSpeed(tripMax, useMiles)} ${speedUnit.label}",
+                value = "${GpsTelemetryRepository.convertSpeed(adjustedTripMax, useMiles)} ${speedUnit.label}",
             )
             Box(
                 modifier = Modifier
@@ -1364,9 +1388,10 @@ private fun UniversalMediaCard(
             .liquidGlass(shape = shape)
             .clickable(enabled = media.hasNotificationAccess && media.isActive, onClick = onOpenApp),
     ) {
-        if (media.artwork != null) {
+        val bgArtworkBitmap = remember(media.artwork) { media.artwork?.asImageBitmap() }
+        if (bgArtworkBitmap != null) {
             Image(
-                bitmap = media.artwork.asImageBitmap(),
+                bitmap = bgArtworkBitmap,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -1574,9 +1599,10 @@ private fun UniversalMediaCard(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .heightIn(min = 44.dp)
                                             .clip(RoundedCornerShape(10.dp))
                                             .background(colors.cardSurfaceElevated.copy(alpha = 0.65f))
-                                            .clickable { onSkipToQueueItem(item.queueId) }
+                                            .clickable(role = Role.Button) { onSkipToQueueItem(item.queueId) }
                                             .padding(horizontal = 10.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),

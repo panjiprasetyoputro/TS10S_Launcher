@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,10 +30,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -42,6 +47,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected as semanticsSelected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,7 +79,7 @@ fun SettingsScreen(
     onToggleDockTopwaySlot: (TopwaySlot) -> Unit,
     onTogglePinnedPackage: (String) -> Unit,
     onSetTopwayOverride: (TopwaySlot, CandidateTarget?) -> Unit,
-    onQueryExportedActivities: (String) -> List<String>,
+    onQueryExportedActivities: suspend (String) -> List<String>,
     onOpenNotificationAccess: () -> Unit,
     onOpenDefaultHomeSettings: () -> Unit,
     onOpenLocationSettings: () -> Unit,
@@ -194,6 +202,10 @@ fun SettingsScreen(
                                         color = if (selected) colors.primaryText else colors.cardBorder,
                                         shape = CircleShape,
                                     )
+                                    .semantics {
+                                        contentDescription = "Warna aksen ${preset.displayName}"
+                                        semanticsSelected = selected
+                                    }
                                     .clickable(role = Role.Button) { onSetAccentColor(preset) },
                             )
                         }
@@ -224,11 +236,13 @@ fun SettingsScreen(
                         val active = uiState.preferences.dockTopwaySlots.contains(slot)
                         Box(
                             modifier = Modifier
+                                .heightIn(min = 44.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(if (active) colors.accentSoft else colors.background.copy(alpha = 0.5f))
                                 .border(0.75.dp, if (active) colors.accent else colors.cardBorder, RoundedCornerShape(12.dp))
-                                .clickable { onToggleDockTopwaySlot(slot) }
-                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                                .clickable(role = Role.Button) { onToggleDockTopwaySlot(slot) }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = slot.displayName,
@@ -254,11 +268,13 @@ fun SettingsScreen(
                     )
                     Box(
                         modifier = Modifier
+                            .heightIn(min = 44.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(colors.accentSoft)
                             .border(0.75.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                            .clickable { showDockAppPicker = true }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                            .clickable(role = Role.Button) { showDockAppPicker = true }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = "+ Tambah / Atur Aplikasi",
@@ -287,11 +303,12 @@ fun SettingsScreen(
                             val label = appMap[pkg]?.label ?: pkg
                             Row(
                                 modifier = Modifier
+                                    .heightIn(min = 44.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(colors.background.copy(alpha = 0.5f))
                                     .border(0.75.dp, colors.cardBorder, RoundedCornerShape(12.dp))
-                                    .clickable { onTogglePinnedPackage(pkg) }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    .clickable(role = Role.Button) { onTogglePinnedPackage(pkg) }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
@@ -347,9 +364,8 @@ fun SettingsScreen(
 
         item {
             SettingsCard(title = "Berkendara, MCU & Servis Ertiga") {
-                val unitFactor = if (uiState.preferences.speedUnit == SpeedUnit.MPH) "mph" else "km/h"
                 OptionRow(
-                    label = "Peringatan Kecepatan ($unitFactor)",
+                    label = "Peringatan Kecepatan (km/h)",
                     options = listOf(
                         "Mati" to (uiState.preferences.speedWarningKmh == 0),
                         "80" to (uiState.preferences.speedWarningKmh == 80),
@@ -388,21 +404,25 @@ fun SettingsScreen(
                     ) {
                         Box(
                             modifier = Modifier
+                                .heightIn(min = 44.dp)
                                 .liquidGlass(shape = RoundedCornerShape(10.dp), elevated = true)
                                 .clickable(role = Role.Button) { onSetSpeedOffsetKmh((offset - 1).coerceAtLeast(-15)) }
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(text = "−", color = colors.primaryText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         }
                         Box(
                             modifier = Modifier
+                                .heightIn(min = 44.dp)
                                 .liquidGlass(
                                     shape = RoundedCornerShape(10.dp),
                                     elevated = offset == 0,
                                     accentTint = if (offset != 0) colors.accent else null,
                                 )
                                 .clickable(role = Role.Button) { onSetSpeedOffsetKmh(0) }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = offsetLabel,
@@ -413,9 +433,11 @@ fun SettingsScreen(
                         }
                         Box(
                             modifier = Modifier
+                                .heightIn(min = 44.dp)
                                 .liquidGlass(shape = RoundedCornerShape(10.dp), elevated = true)
                                 .clickable(role = Role.Button) { onSetSpeedOffsetKmh((offset + 1).coerceAtMost(15)) }
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(text = "+", color = colors.primaryText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         }
@@ -489,6 +511,7 @@ fun SettingsScreen(
                     lifecycleOwner.lifecycle.addObserver(observer)
                     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
                 }
+                val isAutoMcu = uiState.preferences.themeMode == ThemeMode.AUTO_MCU
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -497,49 +520,65 @@ fun SettingsScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(text = "Sinkron Kecerahan Layar dengan MCU", color = colors.primaryText, fontSize = 15.sp)
                         Text(
-                            text = if (canWriteSettings) {
-                                "Otomatis ubah kecerahan saat Tema MCU mendeteksi lampu utama."
-                            } else {
-                                "Perlu izin Ubah Pengaturan Sistem untuk mengontrol kecerahan."
+                            text = when {
+                                !canWriteSettings -> "Perlu izin Ubah Pengaturan Sistem untuk mengontrol kecerahan."
+                                !isAutoMcu -> "Aktif saat Tema Siang/Malam disetel ke MCU."
+                                else -> "Otomatis ubah kecerahan saat Tema MCU mendeteksi lampu utama."
                             },
-                            color = colors.secondaryText,
+                            color = if (!isAutoMcu && canWriteSettings) colors.warning else colors.secondaryText,
                             fontSize = 12.sp,
                         )
                     }
-                    if (!canWriteSettings) {
-                        TextButton(onClick = onOpenWriteSettings) {
-                            Text(text = "Izinkan", color = colors.accent, fontWeight = FontWeight.Bold)
+                    when {
+                        !canWriteSettings -> {
+                            TextButton(onClick = onOpenWriteSettings) {
+                                Text(text = "Izinkan", color = colors.accent, fontWeight = FontWeight.Bold)
+                            }
                         }
-                    } else {
-                        Switch(
-                            checked = uiState.preferences.mcuBrightnessSync,
-                            onCheckedChange = onSetMcuBrightnessSync,
-                            colors = SwitchDefaults.colors(checkedThumbColor = colors.onAccent, checkedTrackColor = colors.accent),
-                        )
+                        !isAutoMcu -> {
+                            TextButton(onClick = { onSetThemeMode(ThemeMode.AUTO_MCU) }) {
+                                Text(text = "Pakai MCU", color = colors.accent, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        else -> {
+                            Switch(
+                                checked = uiState.preferences.mcuBrightnessSync,
+                                onCheckedChange = onSetMcuBrightnessSync,
+                                colors = SwitchDefaults.colors(checkedThumbColor = colors.onAccent, checkedTrackColor = colors.accent),
+                            )
+                        }
                     }
                 }
 
-                if (uiState.preferences.mcuBrightnessSync && canWriteSettings) {
+                if (uiState.preferences.mcuBrightnessSync && canWriteSettings && isAutoMcu) {
+                    var daySlider by remember(uiState.preferences.dayBrightness) {
+                        mutableFloatStateOf(uiState.preferences.dayBrightness.toFloat())
+                    }
+                    var nightSlider by remember(uiState.preferences.nightBrightness) {
+                        mutableFloatStateOf(uiState.preferences.nightBrightness.toFloat())
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "Kecerahan Siang: ${(uiState.preferences.dayBrightness * 100 / 255)}%",
+                            text = "Kecerahan Siang: ${(daySlider.toInt() * 100 / 255)}%",
                             color = colors.secondaryText,
                             fontSize = 12.sp,
                         )
                         Slider(
-                            value = uiState.preferences.dayBrightness.toFloat(),
-                            onValueChange = { onSetDayBrightness(it.toInt()) },
+                            value = daySlider,
+                            onValueChange = { daySlider = it },
+                            onValueChangeFinished = { onSetDayBrightness(daySlider.toInt()) },
                             valueRange = 30f..255f,
                             colors = SliderDefaults.colors(thumbColor = colors.accent, activeTrackColor = colors.accent),
                         )
                         Text(
-                            text = "Kecerahan Malam (Lampu Utama ON): ${(uiState.preferences.nightBrightness * 100 / 255)}%",
+                            text = "Kecerahan Malam (Lampu Utama ON): ${(nightSlider.toInt() * 100 / 255)}%",
                             color = colors.secondaryText,
                             fontSize = 12.sp,
                         )
                         Slider(
-                            value = uiState.preferences.nightBrightness.toFloat(),
-                            onValueChange = { onSetNightBrightness(it.toInt()) },
+                            value = nightSlider,
+                            onValueChange = { nightSlider = it },
+                            onValueChangeFinished = { onSetNightBrightness(nightSlider.toInt()) },
                             valueRange = 10f..255f,
                             colors = SliderDefaults.colors(thumbColor = colors.accent, activeTrackColor = colors.accent),
                         )
@@ -576,6 +615,14 @@ fun SettingsScreen(
 
     editingSlot?.let { slot ->
         var selectedPackageForActivities by remember(slot) { mutableStateOf<String?>(null) }
+        var showTopwaySystem by remember(slot) { mutableStateOf(true) }
+        val coroutineScope = rememberCoroutineScope()
+        val mappableSource = remember(uiState.mappableApps, uiState.installedApps, showTopwaySystem) {
+            when {
+                showTopwaySystem && uiState.mappableApps.isNotEmpty() -> uiState.mappableApps
+                else -> uiState.installedApps
+            }
+        }
 
         AlertDialog(
             onDismissRequest = { editingSlot = null },
@@ -596,26 +643,40 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         item {
-                            TextButton(onClick = {
-                                onSetTopwayOverride(slot, null)
-                                editingSlot = null
-                            }) {
-                                Text("Reset ke Auto-Discovery")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                TextButton(onClick = {
+                                    onSetTopwayOverride(slot, null)
+                                    editingSlot = null
+                                }) {
+                                    Text("Reset Auto")
+                                }
+                                TextButton(onClick = { showTopwaySystem = !showTopwaySystem }) {
+                                    Text(if (showTopwaySystem) "Topway: ON" else "Topway: OFF")
+                                }
                             }
                         }
-                        items(uiState.installedApps, key = { it.packageName }) { app ->
+                        items(mappableSource, key = { it.packageName }) { app ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
                                     .clickable {
                                         if (app.packageName == "com.ts.MainUI" || app.isTopwaySystem) {
-                                            val activities = onQueryExportedActivities(app.packageName)
-                                            if (activities.size > 1) {
-                                                selectedPackageForActivities = app.packageName
-                                            } else {
-                                                onSetTopwayOverride(slot, CandidateTarget(app.packageName))
-                                                editingSlot = null
+                                            coroutineScope.launch {
+                                                val activities = onQueryExportedActivities(app.packageName)
+                                                if (activities.size > 1) {
+                                                    selectedPackageForActivities = app.packageName
+                                                } else if (activities.size == 1) {
+                                                    onSetTopwayOverride(slot, CandidateTarget(app.packageName, activities.first()))
+                                                    editingSlot = null
+                                                } else {
+                                                    onSetTopwayOverride(slot, CandidateTarget(app.packageName))
+                                                    editingSlot = null
+                                                }
                                             }
                                         } else {
                                             onSetTopwayOverride(slot, CandidateTarget(app.packageName))
@@ -634,7 +695,10 @@ fun SettingsScreen(
                     }
                 } else {
                     val pkg = selectedPackageForActivities!!
-                    val activities = remember(pkg) { onQueryExportedActivities(pkg) }
+                    var activities by remember(pkg) { mutableStateOf<List<String>>(emptyList()) }
+                    LaunchedEffect(pkg) {
+                        activities = onQueryExportedActivities(pkg)
+                    }
                     LazyColumn(
                         modifier = Modifier.height(300.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -652,7 +716,7 @@ fun SettingsScreen(
                                 onSetTopwayOverride(slot, CandidateTarget(pkg, act))
                                 editingSlot = null
                             }) {
-                                Text(act.substringAfterLast('.'))
+                                Text(act.removePrefix("$pkg."))
                             }
                         }
                     }

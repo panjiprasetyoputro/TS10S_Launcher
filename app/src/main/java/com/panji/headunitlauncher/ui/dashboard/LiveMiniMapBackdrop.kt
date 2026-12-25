@@ -85,7 +85,7 @@ private object MapTileCache {
                         readTimeout = 4_000
                         setRequestProperty(
                             "User-Agent",
-                            "TopwayMiniLauncher/1.2.1 (+https://github.com/panjiprasetyoputro/TS10S_Launcher)",
+                            "TopwayMiniLauncher/1.2.2 (+https://github.com/panjiprasetyoputro/TS10S_Launcher)",
                         )
                     }
                     try {

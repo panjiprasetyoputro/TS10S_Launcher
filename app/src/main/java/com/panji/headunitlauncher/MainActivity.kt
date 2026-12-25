@@ -1,6 +1,7 @@
 package com.panji.headunitlauncher
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Bundle
@@ -10,6 +11,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.app.ActivityCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -104,6 +106,7 @@ class MainActivity : ComponentActivity() {
                         dockTopwaySlots = uiState.preferences.dockTopwaySlots,
                         topwaySlots = uiState.topwaySlots,
                         pinnedApps = pinnedApps,
+                        iconRevision = uiState.iconRevision,
                         onNavigate = viewModel::navigateTo,
                         onLaunchSlot = viewModel::launchTopwaySlot,
                         onLaunchApp = { app -> viewModel.launchApp(this@MainActivity, app) },
@@ -214,6 +217,14 @@ class MainActivity : ComponentActivity() {
         viewModel.onStart()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME) || intent.action == Intent.ACTION_MAIN) {
+            viewModel.navigateTo(LauncherDestination.DASHBOARD)
+        }
+    }
+
     override fun onStop() {
         super.onStop()
         viewModel.onStop()
@@ -237,13 +248,27 @@ class MainActivity : ComponentActivity() {
             this,
             Manifest.permission.ACCESS_FINE_LOCATION,
         ) == PackageManager.PERMISSION_GRANTED
-        if (!fineGranted) {
-            locationPermissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION,
-                ),
-            )
+        if (fineGranted) return
+
+        val shouldShowFine = ActivityCompat.shouldShowRequestPermissionRationale(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+        )
+        val hasAskedBefore = getSharedPreferences("permission_prefs", MODE_PRIVATE)
+            .getBoolean("asked_location_once", false)
+        if (hasAskedBefore && !shouldShowFine) {
+            viewModel.openAppInfo(this, packageName)
+            return
         }
+        getSharedPreferences("permission_prefs", MODE_PRIVATE)
+            .edit()
+            .putBoolean("asked_location_once", true)
+            .apply()
+        locationPermissionLauncher.launch(
+            arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+            ),
+        )
     }
 }
