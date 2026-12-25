@@ -5,12 +5,20 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -72,7 +80,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.panji.headunitlauncher.data.telemetry.GpsTelemetryRepository
 import com.panji.headunitlauncher.data.telemetry.TelemetryState
+import com.panji.headunitlauncher.data.telemetry.TripLogEntry
 import com.panji.headunitlauncher.data.weather.WeatherState
 import com.panji.headunitlauncher.ui.theme.HeadunitRadii
 import com.panji.headunitlauncher.ui.theme.LocalHeadunitColors
@@ -89,11 +99,15 @@ private const val PARKING_PREFS_NAME = "parking_spot_prefs"
 private const val KEY_PARK_LAT = "lat"
 private const val KEY_PARK_LON = "lon"
 private const val KEY_PARK_TIME = "time_ms"
+private const val KEY_PARK_ZONE = "zone"
+private const val KEY_PARK_NOTE = "note"
 
 data class SavedParkingSpot(
     val latitude: Double,
     val longitude: Double,
     val savedAtMillis: Long,
+    val zone: String = "",
+    val note: String = "",
 )
 
 private fun loadParkingSpot(context: Context): SavedParkingSpot? {
@@ -102,21 +116,53 @@ private fun loadParkingSpot(context: Context): SavedParkingSpot? {
     val lat = java.lang.Double.longBitsToDouble(prefs.getLong(KEY_PARK_LAT, 0L))
     val lon = java.lang.Double.longBitsToDouble(prefs.getLong(KEY_PARK_LON, 0L))
     val time = prefs.getLong(KEY_PARK_TIME, 0L)
-    return SavedParkingSpot(lat, lon, time)
+    val zone = prefs.getString(KEY_PARK_ZONE, "").orEmpty()
+    val note = prefs.getString(KEY_PARK_NOTE, "").orEmpty()
+    return SavedParkingSpot(lat, lon, time, zone, note)
 }
 
-private fun saveParkingSpot(context: Context, lat: Double, lon: Double): SavedParkingSpot {
+private fun saveParkingSpot(
+    context: Context,
+    lat: Double,
+    lon: Double,
+    zone: String = "",
+    note: String = "",
+): SavedParkingSpot {
     val now = System.currentTimeMillis()
     context.getSharedPreferences(PARKING_PREFS_NAME, Context.MODE_PRIVATE).edit()
         .putLong(KEY_PARK_LAT, java.lang.Double.doubleToRawLongBits(lat))
         .putLong(KEY_PARK_LON, java.lang.Double.doubleToRawLongBits(lon))
         .putLong(KEY_PARK_TIME, now)
+        .putString(KEY_PARK_ZONE, zone)
+        .putString(KEY_PARK_NOTE, note)
         .apply()
-    return SavedParkingSpot(lat, lon, now)
+    return SavedParkingSpot(lat, lon, now, zone, note)
 }
 
 private fun clearParkingSpot(context: Context) {
     context.getSharedPreferences(PARKING_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().apply()
+}
+
+fun formatParkingDuration(savedAtMillis: Long, nowMillis: Long): String {
+    if (savedAtMillis <= 0L || nowMillis <= savedAtMillis) return "0m"
+    val totalMins = ((nowMillis - savedAtMillis) / 60_000L).coerceAtLeast(0L)
+    val hrs = totalMins / 60L
+    val mins = totalMins % 60L
+    return if (hrs > 0L) "${hrs}j ${mins}m" else "${mins}m"
+}
+
+fun playSpeedWarningChime() {
+    runCatching {
+        val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 55)
+        tone.startTone(ToneGenerator.TONE_PROP_BEEP, 180)
+        // Release after brief beep without blocking UI thread
+        Thread {
+            runCatching {
+                Thread.sleep(240L)
+                tone.release()
+            }
+        }.start()
+    }
 }
 
 private fun openIntentSafe(context: Context, intent: Intent) {
@@ -153,15 +199,16 @@ fun ConnectivityStatusPill(modifier: Modifier = Modifier) {
 
     Row(
         modifier = modifier
-            .heightIn(min = 48.dp)
-            .liquidGlass(shape = RoundedCornerShape(HeadunitRadii.small), elevated = true)
-            .padding(horizontal = 4.dp),
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(HeadunitRadii.small))
+            .background(colors.cardSurface.copy(alpha = if (colors.isDark) 0.45f else 0.55f))
+            .padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(40.dp)
                 .clip(RoundedCornerShape(HeadunitRadii.small))
                 .clickable(role = Role.Button) {
                     openIntentSafe(context, Intent(Settings.ACTION_WIFI_SETTINGS))
@@ -177,7 +224,7 @@ fun ConnectivityStatusPill(modifier: Modifier = Modifier) {
         }
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(40.dp)
                 .clip(RoundedCornerShape(HeadunitRadii.small))
                 .clickable(role = Role.Button) {
                     openIntentSafe(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
@@ -198,26 +245,38 @@ fun ConnectivityStatusPill(modifier: Modifier = Modifier) {
 fun ParkingQuickButton(
     onClick: () -> Unit,
     hasSavedSpot: Boolean,
+    durationLabel: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalHeadunitColors.current
-    Box(
+    Row(
         modifier = modifier
-            .size(44.dp)
+            .heightIn(min = 48.dp)
             .liquidGlass(
                 shape = RoundedCornerShape(HeadunitRadii.small),
                 elevated = !hasSavedSpot,
                 accentTint = if (hasSavedSpot) colors.accent else null,
             )
-            .clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = if (hasSavedSpot && !durationLabel.isNullOrBlank()) 10.dp else 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Icon(
             imageVector = Icons.Rounded.LocalParking,
             contentDescription = "Lokasi Parkir",
-            tint = if (hasSavedSpot) colors.accent else colors.secondaryText,
-            modifier = Modifier.size(19.dp),
+            tint = if (hasSavedSpot) colors.accent else colors.primaryText,
+            modifier = Modifier.size(18.dp),
         )
+        if (hasSavedSpot && !durationLabel.isNullOrBlank()) {
+            Text(
+                text = durationLabel,
+                color = colors.accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -535,6 +594,7 @@ fun QuickDimBrightnessDialog(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ParkingLocationDialog(
     telemetry: TelemetryState,
@@ -544,7 +604,10 @@ fun ParkingLocationDialog(
     val context = LocalContext.current
     val colors = LocalHeadunitColors.current
     var savedSpot by remember { mutableStateOf(loadParkingSpot(context)) }
+    var selectedZone by remember(savedSpot) { mutableStateOf(savedSpot?.zone.orEmpty()) }
+    var noteText by remember(savedSpot) { mutableStateOf(savedSpot?.note.orEmpty()) }
     val timeFmt = remember { SimpleDateFormat("EEE, dd MMM · HH:mm", Locale.forLanguageTag("id-ID")) }
+    val zones = remember { listOf("B1", "B2", "B3", "L1", "L2", "L3", "L4", "L5") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -559,9 +622,10 @@ fun ParkingLocationDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (savedSpot != null) {
                     val spot = savedSpot!!
+                    val durText = formatParkingDuration(spot.savedAtMillis, System.currentTimeMillis())
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -571,25 +635,84 @@ fun ParkingLocationDialog(
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Parkir $durText",
+                                color = colors.accent,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            if (spot.zone.isNotBlank()) {
+                                Text(
+                                    text = "Lantai ${spot.zone}",
+                                    color = colors.primaryText,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                        if (spot.note.isNotBlank()) {
+                            Text(text = spot.note, color = colors.primaryText, fontSize = 13.sp)
+                        }
                         Text(
-                            text = "Tersimpan: ${timeFmt.format(Date(spot.savedAtMillis))}",
-                            color = colors.primaryText,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = String.format(Locale.US, "%.5f, %.5f", spot.latitude, spot.longitude),
+                            text = "${timeFmt.format(Date(spot.savedAtMillis))} · ${String.format(Locale.US, "%.5f, %.5f", spot.latitude, spot.longitude)}",
                             color = colors.secondaryText,
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                         )
                     }
                 } else {
                     Text(
                         text = "Belum ada titik parkir yang tersimpan.",
                         color = colors.secondaryText,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                     )
                 }
+
+                Text("Lantai / Zona (opsional)", color = colors.secondaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    zones.forEach { z ->
+                        val active = selectedZone == z
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 36.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (active) colors.accentSoft else colors.background.copy(alpha = 0.45f))
+                                .border(0.75.dp, if (active) colors.accent else colors.cardBorder, RoundedCornerShape(8.dp))
+                                .clickable(role = Role.Button) { selectedZone = if (active) "" else z }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = z,
+                                color = if (active) colors.accent else colors.primaryText,
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = noteText,
+                    onValueChange = { noteText = it.take(40) },
+                    placeholder = { Text("Catatan (mis. Pilar C4)", color = colors.secondaryText, fontSize = 13.sp) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = colors.accent,
+                        unfocusedBorderColor = colors.cardBorder,
+                        focusedTextColor = colors.primaryText,
+                        unfocusedTextColor = colors.primaryText,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
 
                 val hasGps = telemetry.latitude != null && telemetry.longitude != null
                 Row(
@@ -597,10 +720,10 @@ fun ParkingLocationDialog(
                         .fillMaxWidth()
                         .heightIn(min = 46.dp)
                         .liquidGlass(shape = RoundedCornerShape(HeadunitRadii.small), accentTint = colors.accent)
-                        .clickable(enabled = hasGps, role = Role.Button) {
-                            val lat = telemetry.latitude ?: return@clickable
-                            val lon = telemetry.longitude ?: return@clickable
-                            savedSpot = saveParkingSpot(context, lat, lon)
+                        .clickable(enabled = hasGps || savedSpot != null, role = Role.Button) {
+                            val lat = telemetry.latitude ?: savedSpot?.latitude ?: return@clickable
+                            val lon = telemetry.longitude ?: savedSpot?.longitude ?: return@clickable
+                            savedSpot = saveParkingSpot(context, lat, lon, selectedZone, noteText.trim())
                             onSavedStateChanged(true)
                             Toast.makeText(context, "Lokasi parkir tersimpan", Toast.LENGTH_SHORT).show()
                         }
@@ -608,11 +731,11 @@ fun ParkingLocationDialog(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Rounded.LocalParking, contentDescription = null, tint = if (hasGps) colors.accent else colors.secondaryText, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.LocalParking, contentDescription = null, tint = if (hasGps || savedSpot != null) colors.accent else colors.secondaryText, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
                     Text(
-                        text = if (hasGps) "Simpan Posisi Sekarang" else "Menunggu Sinyal GPS...",
-                        color = if (hasGps) colors.accent else colors.secondaryText,
+                        text = if (hasGps) "Simpan Posisi & Catatan" else if (savedSpot != null) "Perbarui Zona / Catatan" else "Menunggu Sinyal GPS...",
+                        color = if (hasGps || savedSpot != null) colors.accent else colors.secondaryText,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -744,3 +867,98 @@ fun NightClockScreensaverOverlay(
 }
 
 fun hasSavedParkingSpot(context: Context): Boolean = loadParkingSpot(context) != null
+
+fun getSavedParkingTimestamp(context: Context): Long = loadParkingSpot(context)?.savedAtMillis ?: 0L
+
+@Composable
+fun TripLogDialog(
+    entries: List<TripLogEntry>,
+    useMiles: Boolean,
+    avgSpeedKmh: Float,
+    onClearLog: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalHeadunitColors.current
+    val fmt = remember { SimpleDateFormat("dd MMM · HH:mm", Locale.forLanguageTag("id-ID")) }
+    val unitLabel = if (useMiles) "mph" else "km/h"
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.cardSurface,
+        title = {
+            Text("Riwayat Perjalanan", color = colors.primaryText, fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Rata-rata Trip A saat ini: ${GpsTelemetryRepository.convertSpeed(avgSpeedKmh, useMiles)} $unitLabel",
+                    color = colors.accent,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (entries.isEmpty()) {
+                    Text(
+                        text = "Belum ada riwayat tersimpan. Riwayat dibuat otomatis saat Trip A direset (jarak >= 100 m).",
+                        color = colors.secondaryText,
+                        fontSize = 13.sp,
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 260.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(entries, key = { it.timestampMs }) { entry ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colors.background.copy(alpha = 0.45f))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column {
+                                    Text(
+                                        text = fmt.format(Date(entry.timestampMs)),
+                                        color = colors.secondaryText,
+                                        fontSize = 11.sp,
+                                    )
+                                    Text(
+                                        text = "${GpsTelemetryRepository.formatTripDistance(entry.distanceMeters, useMiles)} · ${GpsTelemetryRepository.formatDuration(entry.durationSeconds)}",
+                                        color = colors.primaryText,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = "Avg ${GpsTelemetryRepository.convertSpeed(entry.avgSpeedKmh, useMiles)}",
+                                        color = colors.accent,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = "Max ${GpsTelemetryRepository.convertSpeed(entry.maxSpeedKmh, useMiles)} $unitLabel",
+                                        color = colors.secondaryText,
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            if (entries.isNotEmpty()) {
+                TextButton(onClick = onClearLog) {
+                    Text("Hapus Riwayat", color = colors.danger)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Tutup", color = colors.accent, fontWeight = FontWeight.Bold)
+            }
+        },
+    )
+}

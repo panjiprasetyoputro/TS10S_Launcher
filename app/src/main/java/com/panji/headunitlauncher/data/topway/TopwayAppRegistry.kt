@@ -67,6 +67,28 @@ class TopwayAppRegistry(private val context: Context) {
         }.getOrDefault(false)
     }
 
+    fun launchSplitScreen(primaryPackage: String, secondaryPackage: String): Boolean {
+        val primaryIntent = packageManager.getLaunchIntentForPackage(primaryPackage)?.apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        } ?: return false
+        val secondaryIntent = packageManager.getLaunchIntentForPackage(secondaryPackage)?.apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or
+                    Intent.FLAG_ACTIVITY_MULTIPLE_TASK,
+            )
+        }
+        val launchedPrimary = runCatching {
+            context.startActivity(primaryIntent)
+            true
+        }.getOrDefault(false)
+        if (!launchedPrimary) return false
+        if (secondaryIntent != null) {
+            runCatching { context.startActivity(secondaryIntent) }
+        }
+        return true
+    }
+
     private fun isTargetResolvable(candidate: CandidateTarget): Boolean {
         if (!isPackageInstalled(candidate.packageName)) return false
         if (candidate.activityClassName.isNullOrBlank()) {

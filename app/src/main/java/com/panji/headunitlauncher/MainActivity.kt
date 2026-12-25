@@ -21,7 +21,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.panji.headunitlauncher.ui.settings.SettingsCategory
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.core.content.ContextCompat
@@ -93,7 +96,10 @@ class MainActivity : ComponentActivity() {
                 themeMode = uiState.preferences.themeMode,
                 accentPreset = uiState.preferences.accentColor,
                 isMcuHeadlightNight = uiState.isMcuHeadlightNight,
+                latitude = uiState.telemetry.latitude,
+                longitude = uiState.telemetry.longitude,
             ) {
+                var settingsInitialCategory by remember { mutableStateOf(SettingsCategory.APPEARANCE) }
                 val pinnedApps = remember(uiState.installedApps, uiState.preferences.pinnedPackages) {
                     val map = uiState.installedApps.associateBy { it.packageName }
                     uiState.preferences.pinnedPackages.mapNotNull { map[it] }
@@ -102,12 +108,18 @@ class MainActivity : ComponentActivity() {
                 val dockContent: @Composable () -> Unit = {
                     QuickDock(
                         position = uiState.preferences.dockPosition,
+                        iconStyle = uiState.preferences.dockIconStyle,
                         currentDestination = destination,
                         dockTopwaySlots = uiState.preferences.dockTopwaySlots,
                         topwaySlots = uiState.topwaySlots,
                         pinnedApps = pinnedApps,
                         iconRevision = uiState.iconRevision,
-                        onNavigate = viewModel::navigateTo,
+                        onNavigate = { target ->
+                            if (target == LauncherDestination.SETTINGS) {
+                                settingsInitialCategory = SettingsCategory.APPEARANCE
+                            }
+                            viewModel.navigateTo(target)
+                        },
                         onLaunchSlot = viewModel::launchTopwaySlot,
                         onLaunchApp = { app -> viewModel.launchApp(this@MainActivity, app) },
                         modifier = if (uiState.isNightDimmed && destination == LauncherDestination.DASHBOARD) {
@@ -126,11 +138,16 @@ class MainActivity : ComponentActivity() {
                                 onToggleDashboardMode = viewModel::setDashboardMode,
                                 onResetTrip = viewModel::resetTrip,
                                 onResetTripB = viewModel::resetTripB,
+                                onClearTripLog = viewModel::clearTripLog,
                                 onMediaPlayPause = viewModel::mediaPlayPause,
                                 onMediaNext = viewModel::mediaNext,
                                 onMediaPrevious = viewModel::mediaPrevious,
                                 onSkipToQueueItem = viewModel::skipToQueueItem,
                                 onOpenActiveMediaApp = viewModel::openActiveMediaApp,
+                                onToggleMuteMusic = viewModel::toggleMuteMusic,
+                                isMusicMuted = viewModel::isMusicMuted,
+                                onDismissDriverBanner = viewModel::dismissDriverBanner,
+                                onLaunchSplitScreen = viewModel::launchSplitScreen,
                                 onOpenNotificationAccess = { viewModel.openNotificationAccessSettings(this@MainActivity) },
                                 onRequestLocationPermission = ::requestLocationPermissionIfNeeded,
                                 onOpenLocationSettings = { viewModel.openLocationSettings(this@MainActivity) },
@@ -146,11 +163,18 @@ class MainActivity : ComponentActivity() {
                                 onToggleHide = viewModel::toggleHiddenPackage,
                                 onMapToTopwaySlot = viewModel::setTopwayOverride,
                                 onOpenAppInfo = { pkg -> viewModel.openAppInfo(this@MainActivity, pkg) },
+                                onManageDock = {
+                                    settingsInitialCategory = SettingsCategory.QUICK_DOCK
+                                    viewModel.navigateTo(LauncherDestination.SETTINGS)
+                                },
+                                onLaunchSplitScreen = viewModel::launchSplitScreen,
                             )
                             LauncherDestination.SETTINGS -> SettingsScreen(
                                 uiState = uiState,
+                                initialCategory = settingsInitialCategory,
                                 onSetDashboardMode = viewModel::setDashboardMode,
                                 onSetDockPosition = viewModel::setDockPosition,
+                                onSetDockIconStyle = viewModel::setDockIconStyle,
                                 onSetSpeedUnit = viewModel::setSpeedUnit,
                                 onSetThemeMode = viewModel::setThemeMode,
                                 onSetAccentColor = viewModel::setAccentColor,
@@ -163,13 +187,26 @@ class MainActivity : ComponentActivity() {
                                 onOpenLocationSettings = { viewModel.openLocationSettings(this@MainActivity) },
                                 onSetSpeedWarningKmh = viewModel::setSpeedWarningKmh,
                                 onSetSpeedOffsetKmh = viewModel::setSpeedOffsetKmh,
+                                onSetSpeedChimeEnabled = viewModel::setSpeedChimeEnabled,
+                                onSetRestReminderEnabled = viewModel::setRestReminderEnabled,
+                                onSetAutoResetTripA = viewModel::setAutoResetTripA,
                                 onSetServiceIntervalKm = viewModel::setServiceIntervalKm,
+                                onSetOilIntervalKm = viewModel::setOilIntervalKm,
+                                onSetTireIntervalKm = viewModel::setTireIntervalKm,
+                                onSetAcFilterIntervalKm = viewModel::setAcFilterIntervalKm,
+                                onSetTaxDueDateMillis = viewModel::setTaxDueDateMillis,
+                                onSetInsuranceDueDateMillis = viewModel::setInsuranceDueDateMillis,
+                                onSetNotifBannerEnabled = viewModel::setNotifBannerEnabled,
+                                onSetNotifFocusMode = viewModel::setNotifFocusMode,
+                                onToggleNotifAllowedPackage = viewModel::toggleNotifAllowedPackage,
                                 onSetAutoResumeMedia = viewModel::setAutoResumeMedia,
                                 onSetMcuBrightnessSync = viewModel::setMcuBrightnessSync,
                                 onSetDayBrightness = viewModel::setDayBrightness,
                                 onSetNightBrightness = viewModel::setNightBrightness,
                                 onResetTripB = viewModel::resetTripB,
                                 onOpenWriteSettings = { viewModel.openWriteSettings(this@MainActivity) },
+                                onExportBackupJson = viewModel::exportPreferencesJson,
+                                onImportBackupJson = viewModel::importPreferencesJson,
                             )
                         }
                     }

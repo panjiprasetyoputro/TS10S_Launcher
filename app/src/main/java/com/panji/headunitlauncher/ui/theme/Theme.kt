@@ -32,6 +32,11 @@ import com.panji.headunitlauncher.R
 import com.panji.headunitlauncher.data.prefs.AccentColorPreset
 import com.panji.headunitlauncher.data.prefs.ThemeMode
 import java.util.Calendar
+import java.util.TimeZone
+import kotlin.math.acos
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.tan
 
 val JakartaSansFamily = FontFamily(
     Font(R.font.plus_jakarta_sans_regular, FontWeight.Normal),
@@ -101,13 +106,13 @@ private fun buildHeadunitColors(isDark: Boolean, accent: Color): HeadunitColors 
         )
     } else {
         HeadunitColors(
-            background = Color(0xFFE0E6EE),
-            dockBackground = Color(0xFFD7DADB),
-            cardSurface = Color(0xFFF4F7FB),
-            cardSurfaceElevated = Color(0xFFFFFFFF),
-            cardBorder = Color(0xFFC5D0DE),
+            background = Color(0xFFDCE3EC),
+            dockBackground = Color(0xFFD2DBE6),
+            cardSurface = Color(0xFFEBF0F6),
+            cardSurfaceElevated = Color(0xFFF3F6FA),
+            cardBorder = Color(0xFFB8C5D6),
             primaryText = Color(0xFF121826),
-            secondaryText = Color(0xFF4F5D73),
+            secondaryText = Color(0xFF475569),
             accent = resolvedAccent,
             onAccent = onAccent,
             accentSoft = resolvedAccent.copy(alpha = 0.14f),
@@ -119,12 +124,52 @@ private fun buildHeadunitColors(isDark: Boolean, accent: Color): HeadunitColors 
     }
 }
 
-fun resolveIsDark(themeMode: ThemeMode, isMcuHeadlightNight: Boolean = false): Boolean {
+internal fun computeSunriseSunsetHours(
+    latitude: Double,
+    longitude: Double,
+    dayOfYear: Int,
+    tzOffsetHours: Double,
+): Pair<Double, Double>? {
+    if (latitude !in -66.0..66.0) return null
+    val latRad = Math.toRadians(latitude)
+    // Approximate solar declination (degrees -> radians)
+    val declRad = Math.toRadians(23.44 * sin(Math.toRadians((360.0 / 365.0) * (dayOfYear - 81))))
+    val zenithCos = (cos(Math.toRadians(90.833)) / (cos(latRad) * cos(declRad))) - tan(latRad) * tan(declRad)
+    if (zenithCos !in -1.0..1.0) return null
+    val halfDayHours = Math.toDegrees(acos(zenithCos)) / 15.0
+    // Equation of time correction (minutes)
+    val b = Math.toRadians((360.0 / 365.0) * (dayOfYear - 81))
+    val eotMin = 9.87 * sin(2 * b) - 7.53 * cos(b) - 1.5 * sin(b)
+    val solarNoon = 12.0 - (longitude / 15.0) + tzOffsetHours - (eotMin / 60.0)
+    return (solarNoon - halfDayHours) to (solarNoon + halfDayHours)
+}
+
+fun resolveIsDark(
+    themeMode: ThemeMode,
+    isMcuHeadlightNight: Boolean = false,
+    latitude: Double? = null,
+    longitude: Double? = null,
+): Boolean {
     return when (themeMode) {
         ThemeMode.DARK -> true
         ThemeMode.LIGHT -> false
         ThemeMode.AUTO_TIME -> {
-            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            val cal = Calendar.getInstance()
+            val hourFloat = cal.get(Calendar.HOUR_OF_DAY) + (cal.get(Calendar.MINUTE) / 60.0)
+            if (latitude != null && longitude != null) {
+                val tzOffsetHours = TimeZone.getDefault().getOffset(cal.timeInMillis) / 3_600_000.0
+                val sun = computeSunriseSunsetHours(
+                    latitude = latitude,
+                    longitude = longitude,
+                    dayOfYear = cal.get(Calendar.DAY_OF_YEAR),
+                    tzOffsetHours = tzOffsetHours,
+                )
+                if (sun != null) {
+                    val (sunrise, sunset) = sun
+                    return hourFloat < sunrise || hourFloat >= sunset
+                }
+            }
+            val hour = cal.get(Calendar.HOUR_OF_DAY)
             hour < 6 || hour >= 18
         }
         ThemeMode.AUTO_MCU -> isMcuHeadlightNight
@@ -176,6 +221,8 @@ fun HeadunitLauncherTheme(
     themeMode: ThemeMode,
     accentPreset: AccentColorPreset,
     isMcuHeadlightNight: Boolean = false,
+    latitude: Double? = null,
+    longitude: Double? = null,
     content: @Composable () -> Unit,
 ) {
     var timeTick by remember { mutableIntStateOf(0) }
@@ -189,7 +236,7 @@ fun HeadunitLauncherTheme(
     }
     @Suppress("UNUSED_EXPRESSION")
     timeTick
-    val isDark = resolveIsDark(themeMode, isMcuHeadlightNight)
+    val isDark = resolveIsDark(themeMode, isMcuHeadlightNight, latitude, longitude)
     val accentColor = Color(accentPreset.hex)
     val colors = buildHeadunitColors(isDark = isDark, accent = accentColor)
 

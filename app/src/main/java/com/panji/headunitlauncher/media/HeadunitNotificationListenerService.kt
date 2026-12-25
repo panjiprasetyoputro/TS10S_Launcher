@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.graphics.drawable.toBitmap
+import com.panji.headunitlauncher.data.navigation.DriverNotificationRepository
 import com.panji.headunitlauncher.data.navigation.NavigationStateRepository
 
 /**
@@ -33,8 +34,16 @@ class HeadunitNotificationListenerService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         sbn ?: return
-        if (!isNavPackage(sbn.packageName)) return
         if ((sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
+        if (!isNavPackage(sbn.packageName)) {
+            if (!sbn.isOngoing) {
+                val extras = sbn.notification.extras
+                val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+                val text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+                DriverNotificationRepository.onNotificationPosted(sbn.packageName, title, text)
+            }
+            return
+        }
 
         val best = runCatching {
             activeNotifications?.let { list ->

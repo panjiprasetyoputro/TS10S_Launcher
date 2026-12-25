@@ -29,7 +29,7 @@ import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Radio
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.panji.headunitlauncher.data.apps.AppEntry
 import com.panji.headunitlauncher.data.apps.AppIconCache
+import com.panji.headunitlauncher.data.prefs.DockIconStyle
 import com.panji.headunitlauncher.data.prefs.DockPosition
 import com.panji.headunitlauncher.data.topway.ResolvedTopwaySlot
 import com.panji.headunitlauncher.data.topway.TopwaySlot
@@ -64,6 +65,7 @@ import com.panji.headunitlauncher.ui.theme.liquidGlass
 @Composable
 fun QuickDock(
     position: DockPosition,
+    iconStyle: DockIconStyle = DockIconStyle.MONOCHROME,
     currentDestination: LauncherDestination,
     dockTopwaySlots: List<TopwaySlot>,
     topwaySlots: Map<TopwaySlot, ResolvedTopwaySlot>,
@@ -112,31 +114,52 @@ fun QuickDock(
                 onClick = { onNavigate(LauncherDestination.DASHBOARD) },
             )
 
-            Column(
+            val vScrollState = rememberScrollState()
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(vertical = 4.dp)
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                    .padding(vertical = 4.dp),
             ) {
-                dockTopwaySlots.forEach { slot ->
-                    val (icon, defaultLabel) = slotIconAndLabel(slot)
-                    val resolved = topwaySlots[slot]
-                    val label = if (resolved?.isOverride == true && !resolved.resolvedAppLabel.isNullOrBlank()) {
-                        resolved.resolvedAppLabel
-                    } else {
-                        defaultLabel
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(vScrollState),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    dockTopwaySlots.forEach { slot ->
+                        val (icon, defaultLabel) = slotIconAndLabel(slot)
+                        val resolved = topwaySlots[slot]
+                        val label = if (resolved?.isOverride == true && !resolved.resolvedAppLabel.isNullOrBlank()) {
+                            resolved.resolvedAppLabel
+                        } else {
+                            defaultLabel
+                        }
+                        DockActionButton(
+                            icon = icon,
+                            label = label,
+                            selected = false,
+                            onClick = { onLaunchSlot(slot) },
+                        )
                     }
-                    DockActionButton(
-                        icon = icon,
-                        label = label,
-                        selected = false,
-                        onClick = { onLaunchSlot(slot) },
-                    )
+                    pinnedApps.forEach { app ->
+                        PinnedAppDockButton(
+                            app = app,
+                            iconStyle = iconStyle,
+                            iconRevision = iconRevision,
+                            onClick = { onLaunchApp(app) },
+                        )
+                    }
                 }
-                pinnedApps.forEach { app ->
-                    PinnedAppDockButton(app = app, iconRevision = iconRevision, onClick = { onLaunchApp(app) })
+                if (vScrollState.canScrollForward) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .width(26.dp)
+                            .height(3.dp)
+                            .clip(CircleShape)
+                            .background(colors.accent.copy(alpha = 0.65f)),
+                    )
                 }
             }
 
@@ -151,8 +174,8 @@ fun QuickDock(
                     onClick = { onNavigate(LauncherDestination.APP_DRAWER) },
                 )
                 DockActionButton(
-                    icon = Icons.Rounded.Settings,
-                    label = "Atur",
+                    icon = Icons.Rounded.Tune,
+                    label = "Launcher",
                     selected = currentDestination == LauncherDestination.SETTINGS,
                     onClick = { onNavigate(LauncherDestination.SETTINGS) },
                 )
@@ -171,31 +194,50 @@ fun QuickDock(
                 onClick = { onNavigate(LauncherDestination.DASHBOARD) },
             )
 
-            Row(
+            val hScrollState = rememberScrollState()
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 10.dp)
-                    .horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = 10.dp),
             ) {
-                dockTopwaySlots.forEach { slot ->
-                    val (icon, defaultLabel) = slotIconAndLabel(slot)
-                    val resolved = topwaySlots[slot]
-                    val label = if (resolved?.isOverride == true && !resolved.resolvedAppLabel.isNullOrBlank()) {
-                        resolved.resolvedAppLabel
-                    } else {
-                        defaultLabel
+                Row(
+                    modifier = Modifier.horizontalScroll(hScrollState),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    dockTopwaySlots.forEach { slot ->
+                        val (icon, defaultLabel) = slotIconAndLabel(slot)
+                        val resolved = topwaySlots[slot]
+                        val label = if (resolved?.isOverride == true && !resolved.resolvedAppLabel.isNullOrBlank()) {
+                            resolved.resolvedAppLabel
+                        } else {
+                            defaultLabel
+                        }
+                        DockActionButton(
+                            icon = icon,
+                            label = label,
+                            selected = false,
+                            onClick = { onLaunchSlot(slot) },
+                        )
                     }
-                    DockActionButton(
-                        icon = icon,
-                        label = label,
-                        selected = false,
-                        onClick = { onLaunchSlot(slot) },
-                    )
+                    pinnedApps.forEach { app ->
+                        PinnedAppDockButton(
+                            app = app,
+                            iconStyle = iconStyle,
+                            iconRevision = iconRevision,
+                            onClick = { onLaunchApp(app) },
+                        )
+                    }
                 }
-                pinnedApps.forEach { app ->
-                    PinnedAppDockButton(app = app, iconRevision = iconRevision, onClick = { onLaunchApp(app) })
+                if (hScrollState.canScrollForward) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .width(3.dp)
+                            .height(26.dp)
+                            .clip(CircleShape)
+                            .background(colors.accent.copy(alpha = 0.65f)),
+                    )
                 }
             }
 
@@ -210,8 +252,8 @@ fun QuickDock(
                     onClick = { onNavigate(LauncherDestination.APP_DRAWER) },
                 )
                 DockActionButton(
-                    icon = Icons.Rounded.Settings,
-                    label = "Atur",
+                    icon = Icons.Rounded.Tune,
+                    label = "Launcher",
                     selected = currentDestination == LauncherDestination.SETTINGS,
                     onClick = { onNavigate(LauncherDestination.SETTINGS) },
                 )
@@ -274,6 +316,7 @@ private fun DockActionButton(
 @Composable
 private fun PinnedAppDockButton(
     app: AppEntry,
+    iconStyle: DockIconStyle,
     iconRevision: Int,
     onClick: () -> Unit,
 ) {
@@ -285,25 +328,28 @@ private fun PinnedAppDockButton(
             AppIconCache.getOrLoad(context, app.packageName, 128)
         }
     }
-    val monotonePaletteFilter = remember(colors.accent, colors.isDark) {
-        val grayscale = ColorMatrix().apply { setToSaturation(0f) }
-        if (colors.isDark) {
-            val r = colors.accent.red.coerceAtLeast(0.55f)
-            val g = colors.accent.green.coerceAtLeast(0.55f)
-            val b = colors.accent.blue.coerceAtLeast(0.55f)
-            val tint = ColorMatrix(
-                floatArrayOf(
-                    r * 0.65f, 0f, 0f, 0f, r * 255f * 0.35f,
-                    0f, g * 0.65f, 0f, 0f, g * 255f * 0.35f,
-                    0f, 0f, b * 0.65f, 0f, b * 255f * 0.35f,
-                    0f, 0f, 0f, 1f, 0f,
-                ),
-            )
-            tint.timesAssign(grayscale)
-            ColorFilter.colorMatrix(tint)
+    val monotonePaletteFilter = remember(colors.accent, colors.isDark, iconStyle) {
+        if (iconStyle == DockIconStyle.COLORED_FRAME) {
+            null
         } else {
-            // Preserve bright icon backgrounds on Light theme while keeping crisp monochrome contrast
-            ColorFilter.colorMatrix(grayscale)
+            val grayscale = ColorMatrix().apply { setToSaturation(0f) }
+            if (colors.isDark) {
+                val r = colors.accent.red.coerceAtLeast(0.55f)
+                val g = colors.accent.green.coerceAtLeast(0.55f)
+                val b = colors.accent.blue.coerceAtLeast(0.55f)
+                val tint = ColorMatrix(
+                    floatArrayOf(
+                        r * 0.65f, 0f, 0f, 0f, r * 255f * 0.35f,
+                        0f, g * 0.65f, 0f, 0f, g * 255f * 0.35f,
+                        0f, 0f, b * 0.65f, 0f, b * 255f * 0.35f,
+                        0f, 0f, 0f, 1f, 0f,
+                    ),
+                )
+                tint.timesAssign(grayscale)
+                ColorFilter.colorMatrix(tint)
+            } else {
+                ColorFilter.colorMatrix(grayscale)
+            }
         }
     }
 
@@ -320,14 +366,33 @@ private fun PinnedAppDockButton(
     ) {
         val currentBitmap = bitmap
         if (currentBitmap != null) {
-            Image(
-                bitmap = currentBitmap,
-                contentDescription = app.label,
-                colorFilter = monotonePaletteFilter,
+            val useBadge = !colors.isDark || iconStyle == DockIconStyle.COLORED_FRAME
+            Box(
                 modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape),
-            )
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .then(
+                        if (useBadge) {
+                            Modifier
+                                .background(
+                                    if (colors.isDark) colors.cardSurfaceElevated else androidx.compose.ui.graphics.Color(0xFFF3F6FA),
+                                )
+                                .border(0.75.dp, colors.cardBorder.copy(alpha = 0.7f), CircleShape)
+                        } else {
+                            Modifier
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    bitmap = currentBitmap,
+                    contentDescription = app.label,
+                    colorFilter = monotonePaletteFilter,
+                    modifier = Modifier
+                        .size(if (useBadge) 24.dp else 30.dp)
+                        .clip(CircleShape),
+                )
+            }
         } else {
             Text(
                 text = app.label.take(2).uppercase(),

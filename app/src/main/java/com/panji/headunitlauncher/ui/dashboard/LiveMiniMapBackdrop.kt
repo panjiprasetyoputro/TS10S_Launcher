@@ -1,5 +1,6 @@
 package com.panji.headunitlauncher.ui.dashboard
 
+import android.content.Context
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.animation.core.animateFloatAsState
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -47,6 +49,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
@@ -58,13 +61,40 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.tan
 
+internal fun computeAdaptiveMapZoom(speedKmh: Float): Int = when {
+    speedKmh < 30f -> 17
+    speedKmh <= 70f -> 16
+    else -> 15
+}
+
 private object MapTileCache {
+    private const val MAX_DISK_CACHE_BYTES = 50L * 1024L * 1024L
     private val cache = LruCache<String, ImageBitmap>(32)
     private val inFlight = ConcurrentHashMap<String, Deferred<ImageBitmap?>>()
 
     fun get(key: String): ImageBitmap? = cache.get(key)
 
-    suspend fun getOrFetch(zoom: Int, x: Int, y: Int): ImageBitmap? {
+    private fun tileFile(context: Context, zoom: Int, x: Int, y: Int): File {
+        val dir = File(context.cacheDir, "osm_tiles/$zoom/$x")
+        if (!dir.exists()) dir.mkdirs()
+        return File(dir, "$y.png")
+    }
+
+    private fun trimDiskCacheIfNeeded(context: Context) {
+        val root = File(context.cacheDir, "osm_tiles")
+        if (!root.exists()) return
+        val files = root.walkTopDown().filter { it.isFile }.toList()
+        var totalSize = files.sumOf { it.length() }
+        if (totalSize <= MAX_DISK_CACHE_BYTES) return
+        val sortedOldest = files.sortedBy { it.lastModified() }
+        for (file in sortedOldest) {
+            if (totalSize <= MAX_DISK_CACHE_BYTES * 0.8) break
+            val len = file.length()
+            if (file.delete()) totalSize -= len
+        }
+    }
+
+    suspend fun getOrFetch(context: Context, zoom: Int, x: Int, y: Int): ImageBitmap? {
         val maxTile = (1 shl zoom)
         if (y < 0 || y >= maxTile) return null
         val wrappedX = ((x % maxTile) + maxTile) % maxTile
@@ -79,20 +109,30 @@ private object MapTileCache {
         val bitmap = coroutineScope {
             val deferred = async(Dispatchers.IO) {
                 runCatching {
+                    val file = tileFile(context, zoom, wrappedX, y)
+                    if (file.exists() && file.length() > 0L) {
+                        file.setLastModified(System.currentTimeMillis())
+                        val decoded = BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
+                        if (decoded != null) return@runCatching decoded
+                    }
                     val url = URL("https://tile.openstreetmap.org/$zoom/$wrappedX/$y.png")
                     val conn = (url.openConnection() as HttpURLConnection).apply {
                         connectTimeout = 4_000
                         readTimeout = 4_000
                         setRequestProperty(
                             "User-Agent",
-                            "TopwayMiniLauncher/1.2.2 (+https://github.com/panjiprasetyoputro/TS10S_Launcher)",
+                            "TopwayMiniLauncher/1.3.0 (+https://github.com/panjiprasetyoputro/TS10S_Launcher)",
                         )
                     }
                     try {
                         if (conn.responseCode != HttpURLConnection.HTTP_OK) return@runCatching null
-                        conn.inputStream.use { stream ->
-                            BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                        val bytes = conn.inputStream.use { it.readBytes() }
+                        if (bytes.isEmpty()) return@runCatching null
+                        runCatching {
+                            file.writeBytes(bytes)
+                            trimDiskCacheIfNeeded(context)
                         }
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
                     } finally {
                         conn.disconnect()
                     }
@@ -121,11 +161,15 @@ fun LiveMiniMapBackdrop(
     longitude: Double?,
     bearingDegrees: Float,
     isDark: Boolean,
+    speedKmh: Float = 0f,
     isNightDimmed: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val colors = LocalHeadunitColors.current
-    val zoom = 16
+    val zoom = remember(speedKmh >= 30f, speedKmh > 70f) {
+        computeAdaptiveMapZoom(speedKmh)
+    }
     var tileRevision by remember { mutableIntStateOf(0) }
 
     // Unwrap bearing across 0°/360° so rotation always takes the shortest arc
@@ -157,7 +201,7 @@ fun LiveMiniMapBackdrop(
         )
     }
 
-    val tileCoords = remember(latitude, longitude) {
+    val tileCoords = remember(latitude, longitude, zoom) {
         if (latitude == null || longitude == null) {
             null
         } else {
@@ -169,9 +213,9 @@ fun LiveMiniMapBackdrop(
         }
     }
     val centerTile = tileCoords?.third
-    var tileTimedOut by remember(centerTile) { mutableStateOf(false) }
+    var tileTimedOut by remember(centerTile, zoom) { mutableStateOf(false) }
 
-    LaunchedEffect(centerTile) {
+    LaunchedEffect(centerTile, zoom) {
         val center = centerTile ?: return@LaunchedEffect
         tileTimedOut = false
         val timeoutJob = launch {
@@ -183,7 +227,7 @@ fun LiveMiniMapBackdrop(
                 val tx = center.first + dx
                 val ty = center.second + dy
                 launch {
-                    val fetched = MapTileCache.getOrFetch(zoom, tx, ty)
+                    val fetched = MapTileCache.getOrFetch(context, zoom, tx, ty)
                     if (fetched != null) {
                         tileRevision++
                         timeoutJob.cancel()

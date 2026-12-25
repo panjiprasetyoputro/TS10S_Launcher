@@ -43,12 +43,17 @@ data class WeatherState(
     val humidityPercent: Int? = null,
     val windSpeedKmh: Int? = null,
     val rainChancePercent: Int? = null,
+    val rainChance6hPercent: Int? = null,
+    val rainChance12hPercent: Int? = null,
     val condition: WeatherCondition = WeatherCondition.UNKNOWN,
     val conditionLabel: String = "Cuaca",
     val isDay: Boolean = true,
     val updatedAtMillis: Long = 0L,
     val isAvailable: Boolean = false,
-)
+) {
+    val hasRainAlert: Boolean
+        get() = isAvailable && (condition == WeatherCondition.STORM || (rainChancePercent ?: 0) >= 70)
+}
 
 data class WeatherInfo(
     val temperatureCelsius: Int,
@@ -58,6 +63,8 @@ data class WeatherInfo(
     val humidityPercent: Int? = null,
     val windSpeedKmh: Int? = null,
     val rainChancePercent: Int? = null,
+    val rainChance6hPercent: Int? = null,
+    val rainChance12hPercent: Int? = null,
 )
 
 class WeatherRepository(private val context: Context) {
@@ -137,6 +144,8 @@ class WeatherRepository(private val context: Context) {
                 humidityPercent = info.humidityPercent,
                 windSpeedKmh = info.windSpeedKmh,
                 rainChancePercent = info.rainChancePercent,
+                rainChance6hPercent = info.rainChance6hPercent,
+                rainChance12hPercent = info.rainChance12hPercent,
                 condition = condition,
                 conditionLabel = label,
                 isDay = info.isDay,
@@ -182,7 +191,7 @@ class WeatherRepository(private val context: Context) {
             val urlString = "https://api.open-meteo.com/v1/forecast" +
                 "?latitude=$lat&longitude=$lon" +
                 "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day" +
-                "&hourly=precipitation_probability&forecast_hours=3&timezone=auto"
+                "&hourly=precipitation_probability&forecast_hours=12&timezone=auto"
             val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 6_000
                 readTimeout = 6_000
@@ -211,6 +220,8 @@ class WeatherRepository(private val context: Context) {
         val humidity = if (prefs.contains(KEY_HUMIDITY)) prefs.getInt(KEY_HUMIDITY, 0) else null
         val wind = if (prefs.contains(KEY_WIND)) prefs.getInt(KEY_WIND, 0) else null
         val rainChance = if (prefs.contains(KEY_RAIN_CHANCE)) prefs.getInt(KEY_RAIN_CHANCE, 0) else null
+        val rainChance6h = if (prefs.contains(KEY_RAIN_CHANCE_6H)) prefs.getInt(KEY_RAIN_CHANCE_6H, 0) else null
+        val rainChance12h = if (prefs.contains(KEY_RAIN_CHANCE_12H)) prefs.getInt(KEY_RAIN_CHANCE_12H, 0) else null
         val (condition, label) = mapWeatherCode(code)
         return WeatherState(
             temperatureCelsius = temp,
@@ -218,6 +229,8 @@ class WeatherRepository(private val context: Context) {
             humidityPercent = humidity,
             windSpeedKmh = wind,
             rainChancePercent = rainChance,
+            rainChance6hPercent = rainChance6h,
+            rainChance12hPercent = rainChance12h,
             condition = condition,
             conditionLabel = label,
             isDay = isDay,
@@ -238,6 +251,8 @@ class WeatherRepository(private val context: Context) {
                 if (state.humidityPercent != null) putInt(KEY_HUMIDITY, state.humidityPercent) else remove(KEY_HUMIDITY)
                 if (state.windSpeedKmh != null) putInt(KEY_WIND, state.windSpeedKmh) else remove(KEY_WIND)
                 if (state.rainChancePercent != null) putInt(KEY_RAIN_CHANCE, state.rainChancePercent) else remove(KEY_RAIN_CHANCE)
+                if (state.rainChance6hPercent != null) putInt(KEY_RAIN_CHANCE_6H, state.rainChance6hPercent) else remove(KEY_RAIN_CHANCE_6H)
+                if (state.rainChance12hPercent != null) putInt(KEY_RAIN_CHANCE_12H, state.rainChance12hPercent) else remove(KEY_RAIN_CHANCE_12H)
             }
             .apply()
     }
@@ -264,6 +279,8 @@ class WeatherRepository(private val context: Context) {
         private const val KEY_HUMIDITY = "humidity_pct"
         private const val KEY_WIND = "wind_kmh"
         private const val KEY_RAIN_CHANCE = "rain_chance_pct"
+        private const val KEY_RAIN_CHANCE_6H = "rain_chance_6h_pct"
+        private const val KEY_RAIN_CHANCE_12H = "rain_chance_12h_pct"
         private const val KEY_CODE = "weather_code"
         private const val KEY_IS_DAY = "is_day"
         private const val KEY_UPDATED_AT = "updated_at"
@@ -292,12 +309,15 @@ class WeatherRepository(private val context: Context) {
                 val isDay = Regex("\"is_day\"\\s*:\\s*(\\d+)")
                     .find(currentBlock)?.groupValues?.get(1)?.toIntOrNull() != 0
 
-                val rainChance = Regex("\"precipitation_probability\"\\s*:\\s*\\[([^\\]]+)\\]")
+                val hourlyRainList = Regex("\"precipitation_probability\"\\s*:\\s*\\[([^\\]]+)\\]")
                     .find(jsonString)
                     ?.groupValues?.get(1)
                     ?.split(",")
                     ?.mapNotNull { it.trim().toIntOrNull() }
-                    ?.maxOrNull()
+                    .orEmpty()
+                val rainChance = hourlyRainList.take(3).maxOrNull()
+                val rainChance6h = hourlyRainList.take(6).maxOrNull()
+                val rainChance12h = hourlyRainList.take(12).maxOrNull()
 
                 WeatherInfo(
                     temperatureCelsius = temp,
@@ -307,6 +327,8 @@ class WeatherRepository(private val context: Context) {
                     humidityPercent = humidity,
                     windSpeedKmh = wind,
                     rainChancePercent = rainChance,
+                    rainChance6hPercent = rainChance6h,
+                    rainChance12hPercent = rainChance12h,
                 )
             }.getOrNull()
         }

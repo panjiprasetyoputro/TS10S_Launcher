@@ -121,6 +121,41 @@ class MediaSessionRepository(private val context: Context) {
         activeController?.transportControls?.skipToQueueItem(queueId)
     }
 
+    fun getMusicVolume(): Int {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return 0
+        return am.getStreamVolume(AudioManager.STREAM_MUSIC)
+    }
+
+    fun getMaxMusicVolume(): Int {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return 15
+        return am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+    }
+
+    fun setMusicVolume(volume: Int) {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        runCatching {
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, volume.coerceIn(0, max), 0)
+        }
+    }
+
+    fun isMusicMuted(): Boolean {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        return runCatching {
+            am.isStreamMute(AudioManager.STREAM_MUSIC) || am.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
+        }.getOrDefault(false)
+    }
+
+    fun toggleMuteMusic(): Boolean {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        val currentlyMuted = isMusicMuted()
+        runCatching {
+            val direction = if (currentlyMuted) AudioManager.ADJUST_UNMUTE else AudioManager.ADJUST_MUTE
+            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0)
+        }
+        return !currentlyMuted
+    }
+
     fun resumeIfIdle() {
         val controller = activeController ?: run {
             refreshSessions()

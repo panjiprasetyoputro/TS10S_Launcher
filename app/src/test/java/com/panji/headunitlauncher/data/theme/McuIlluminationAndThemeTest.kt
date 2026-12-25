@@ -3,6 +3,7 @@ package com.panji.headunitlauncher.data.theme
 import android.content.Intent
 import android.os.Bundle
 import com.panji.headunitlauncher.data.prefs.ThemeMode
+import com.panji.headunitlauncher.ui.theme.computeSunriseSunsetHours
 import com.panji.headunitlauncher.ui.theme.resolveIsDark
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,5 +36,19 @@ class McuIlluminationAndThemeTest {
         }
         assertNull(McuIlluminationRepository.parseIlluminationIntent(intent))
         assertEquals(ThemeMode.AUTO_MCU, ThemeMode.valueOf("AUTO_MCU"))
+    }
+
+    @Test
+    fun `computeSunriseSunsetHours returns reasonable Jakarta times`() {
+        val result = computeSunriseSunsetHours(
+            latitude = -6.2,
+            longitude = 106.8,
+            dayOfYear = 172,
+            tzOffsetHours = 7.0,
+        )
+        assertTrue(result != null)
+        val (sunrise, sunset) = result!!
+        assertTrue("Sunrise should be ~5.5-6.5, got $sunrise", sunrise in 5.0..6.8)
+        assertTrue("Sunset should be ~17.5-18.8, got $sunset", sunset in 17.2..19.0)
     }
 }

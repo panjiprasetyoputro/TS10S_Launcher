@@ -6,7 +6,10 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.panji.headunitlauncher.data.topway.CandidateTarget
@@ -18,6 +21,7 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 
 enum class DashboardMode { ENTHUSIAST, MINIMALIST }
 enum class DockPosition { LEFT, RIGHT, BOTTOM }
+enum class DockIconStyle { MONOCHROME, COLORED_FRAME }
 enum class SpeedUnit(val label: String) { KMH("km/h"), MPH("mph") }
 enum class ThemeMode { DARK, LIGHT, AUTO_TIME, AUTO_MCU }
 enum class AccentColorPreset(val displayName: String, val hex: Long) {
@@ -31,6 +35,7 @@ enum class AccentColorPreset(val displayName: String, val hex: Long) {
 data class LauncherPreferences(
     val dashboardMode: DashboardMode = DashboardMode.ENTHUSIAST,
     val dockPosition: DockPosition = DockPosition.RIGHT,
+    val dockIconStyle: DockIconStyle = DockIconStyle.MONOCHROME,
     val speedUnit: SpeedUnit = SpeedUnit.KMH,
     val themeMode: ThemeMode = ThemeMode.DARK,
     val accentColor: AccentColorPreset = AccentColorPreset.ELECTRIC_CYAN,
@@ -44,7 +49,18 @@ data class LauncherPreferences(
     val topwayOverrides: Map<TopwaySlot, CandidateTarget> = emptyMap(),
     val speedWarningKmh: Int = 0,
     val speedOffsetKmh: Int = 0,
+    val speedChimeEnabled: Boolean = false,
+    val restReminderEnabled: Boolean = false,
+    val autoResetTripA: Boolean = false,
     val serviceIntervalKm: Int = 5000,
+    val oilIntervalKm: Int = 5000,
+    val tireIntervalKm: Int = 10000,
+    val acFilterIntervalKm: Int = 10000,
+    val taxDueDateMillis: Long = 0L,
+    val insuranceDueDateMillis: Long = 0L,
+    val notifBannerEnabled: Boolean = false,
+    val notifFocusMode: Boolean = true,
+    val notifAllowedPackages: Set<String> = emptySet(),
     val autoResumeMedia: Boolean = false,
     val mcuBrightnessSync: Boolean = false,
     val dayBrightness: Int = 220,
@@ -56,6 +72,7 @@ class LauncherPreferencesRepository(private val context: Context) {
     private object Keys {
         val DASHBOARD_MODE = stringPreferencesKey("dashboard_mode")
         val DOCK_POSITION = stringPreferencesKey("dock_position")
+        val DOCK_ICON_STYLE = stringPreferencesKey("dock_icon_style")
         val SPEED_UNIT = stringPreferencesKey("speed_unit")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val ACCENT_COLOR = stringPreferencesKey("accent_color")
@@ -64,7 +81,18 @@ class LauncherPreferencesRepository(private val context: Context) {
         val HIDDEN_PACKAGES = stringSetPreferencesKey("hidden_packages")
         val SPEED_WARNING_KMH = intPreferencesKey("speed_warning_kmh")
         val SPEED_OFFSET_KMH = intPreferencesKey("speed_offset_kmh")
+        val SPEED_CHIME_ENABLED = booleanPreferencesKey("speed_chime_enabled")
+        val REST_REMINDER_ENABLED = booleanPreferencesKey("rest_reminder_enabled")
+        val AUTO_RESET_TRIP_A = booleanPreferencesKey("auto_reset_trip_a")
         val SERVICE_INTERVAL_KM = intPreferencesKey("service_interval_km")
+        val OIL_INTERVAL_KM = intPreferencesKey("oil_interval_km")
+        val TIRE_INTERVAL_KM = intPreferencesKey("tire_interval_km")
+        val AC_FILTER_INTERVAL_KM = intPreferencesKey("ac_filter_interval_km")
+        val TAX_DUE_DATE_MS = longPreferencesKey("tax_due_date_ms")
+        val INSURANCE_DUE_DATE_MS = longPreferencesKey("insurance_due_date_ms")
+        val NOTIF_BANNER_ENABLED = booleanPreferencesKey("notif_banner_enabled")
+        val NOTIF_FOCUS_MODE = booleanPreferencesKey("notif_focus_mode")
+        val NOTIF_ALLOWED_PACKAGES = stringSetPreferencesKey("notif_allowed_packages")
         val AUTO_RESUME_MEDIA = booleanPreferencesKey("auto_resume_media")
         val MCU_BRIGHTNESS_SYNC = booleanPreferencesKey("mcu_brightness_sync")
         val DAY_BRIGHTNESS = intPreferencesKey("day_brightness")
@@ -97,6 +125,8 @@ class LauncherPreferencesRepository(private val context: Context) {
                 ?: DashboardMode.ENTHUSIAST,
             dockPosition = prefs[Keys.DOCK_POSITION]?.let { runCatching { DockPosition.valueOf(it) }.getOrNull() }
                 ?: DockPosition.RIGHT,
+            dockIconStyle = prefs[Keys.DOCK_ICON_STYLE]?.let { runCatching { DockIconStyle.valueOf(it) }.getOrNull() }
+                ?: DockIconStyle.MONOCHROME,
             speedUnit = prefs[Keys.SPEED_UNIT]?.let { runCatching { SpeedUnit.valueOf(it) }.getOrNull() }
                 ?: SpeedUnit.KMH,
             themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
@@ -109,7 +139,18 @@ class LauncherPreferencesRepository(private val context: Context) {
             topwayOverrides = overrides,
             speedWarningKmh = prefs[Keys.SPEED_WARNING_KMH] ?: 0,
             speedOffsetKmh = (prefs[Keys.SPEED_OFFSET_KMH] ?: 0).coerceIn(-15, 15),
+            speedChimeEnabled = prefs[Keys.SPEED_CHIME_ENABLED] ?: false,
+            restReminderEnabled = prefs[Keys.REST_REMINDER_ENABLED] ?: false,
+            autoResetTripA = prefs[Keys.AUTO_RESET_TRIP_A] ?: false,
             serviceIntervalKm = prefs[Keys.SERVICE_INTERVAL_KM] ?: 5000,
+            oilIntervalKm = prefs[Keys.OIL_INTERVAL_KM] ?: 5000,
+            tireIntervalKm = prefs[Keys.TIRE_INTERVAL_KM] ?: 10000,
+            acFilterIntervalKm = prefs[Keys.AC_FILTER_INTERVAL_KM] ?: 10000,
+            taxDueDateMillis = prefs[Keys.TAX_DUE_DATE_MS] ?: 0L,
+            insuranceDueDateMillis = prefs[Keys.INSURANCE_DUE_DATE_MS] ?: 0L,
+            notifBannerEnabled = prefs[Keys.NOTIF_BANNER_ENABLED] ?: false,
+            notifFocusMode = prefs[Keys.NOTIF_FOCUS_MODE] ?: true,
+            notifAllowedPackages = prefs[Keys.NOTIF_ALLOWED_PACKAGES] ?: emptySet(),
             autoResumeMedia = prefs[Keys.AUTO_RESUME_MEDIA] ?: false,
             mcuBrightnessSync = prefs[Keys.MCU_BRIGHTNESS_SYNC] ?: false,
             dayBrightness = (prefs[Keys.DAY_BRIGHTNESS] ?: 220).coerceIn(30, 255),
@@ -123,6 +164,10 @@ class LauncherPreferencesRepository(private val context: Context) {
 
     suspend fun setDockPosition(position: DockPosition) {
         context.dataStore.edit { it[Keys.DOCK_POSITION] = position.name }
+    }
+
+    suspend fun setDockIconStyle(style: DockIconStyle) {
+        context.dataStore.edit { it[Keys.DOCK_ICON_STYLE] = style.name }
     }
 
     suspend fun setSpeedUnit(unit: SpeedUnit) {
@@ -198,8 +243,98 @@ class LauncherPreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.SPEED_OFFSET_KMH] = offsetKmh.coerceIn(-15, 15) }
     }
 
+    suspend fun setSpeedChimeEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.SPEED_CHIME_ENABLED] = enabled }
+    }
+
+    suspend fun setRestReminderEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.REST_REMINDER_ENABLED] = enabled }
+    }
+
+    suspend fun setAutoResetTripA(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_RESET_TRIP_A] = enabled }
+    }
+
     suspend fun setServiceIntervalKm(km: Int) {
         context.dataStore.edit { it[Keys.SERVICE_INTERVAL_KM] = km.coerceAtLeast(0) }
+    }
+
+    suspend fun setOilIntervalKm(km: Int) {
+        context.dataStore.edit { it[Keys.OIL_INTERVAL_KM] = km.coerceAtLeast(0) }
+    }
+
+    suspend fun setTireIntervalKm(km: Int) {
+        context.dataStore.edit { it[Keys.TIRE_INTERVAL_KM] = km.coerceAtLeast(0) }
+    }
+
+    suspend fun setAcFilterIntervalKm(km: Int) {
+        context.dataStore.edit { it[Keys.AC_FILTER_INTERVAL_KM] = km.coerceAtLeast(0) }
+    }
+
+    suspend fun setTaxDueDateMillis(millis: Long) {
+        context.dataStore.edit { it[Keys.TAX_DUE_DATE_MS] = millis.coerceAtLeast(0L) }
+    }
+
+    suspend fun setInsuranceDueDateMillis(millis: Long) {
+        context.dataStore.edit { it[Keys.INSURANCE_DUE_DATE_MS] = millis.coerceAtLeast(0L) }
+    }
+
+    suspend fun setNotifBannerEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.NOTIF_BANNER_ENABLED] = enabled }
+    }
+
+    suspend fun setNotifFocusMode(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.NOTIF_FOCUS_MODE] = enabled }
+    }
+
+    suspend fun toggleNotifAllowedPackage(packageName: String) {
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.NOTIF_ALLOWED_PACKAGES] ?: emptySet()).toMutableSet()
+            if (!current.add(packageName)) {
+                current.remove(packageName)
+            }
+            prefs[Keys.NOTIF_ALLOWED_PACKAGES] = current
+        }
+    }
+
+    suspend fun applyImportedPreferences(imported: LauncherPreferences) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.DASHBOARD_MODE] = imported.dashboardMode.name
+            prefs[Keys.DOCK_POSITION] = imported.dockPosition.name
+            prefs[Keys.DOCK_ICON_STYLE] = imported.dockIconStyle.name
+            prefs[Keys.SPEED_UNIT] = imported.speedUnit.name
+            prefs[Keys.THEME_MODE] = imported.themeMode.name
+            prefs[Keys.ACCENT_COLOR] = imported.accentColor.name
+            prefs[Keys.DOCK_TOPWAY_SLOTS] = imported.dockTopwaySlots.joinToString(",") { it.id }
+            prefs[Keys.PINNED_PACKAGES] = imported.pinnedPackages.joinToString(",")
+            prefs[Keys.HIDDEN_PACKAGES] = imported.hiddenPackages
+            prefs[Keys.SPEED_WARNING_KMH] = imported.speedWarningKmh.coerceAtLeast(0)
+            prefs[Keys.SPEED_OFFSET_KMH] = imported.speedOffsetKmh.coerceIn(-15, 15)
+            prefs[Keys.SPEED_CHIME_ENABLED] = imported.speedChimeEnabled
+            prefs[Keys.REST_REMINDER_ENABLED] = imported.restReminderEnabled
+            prefs[Keys.AUTO_RESET_TRIP_A] = imported.autoResetTripA
+            prefs[Keys.SERVICE_INTERVAL_KM] = imported.serviceIntervalKm.coerceAtLeast(0)
+            prefs[Keys.OIL_INTERVAL_KM] = imported.oilIntervalKm.coerceAtLeast(0)
+            prefs[Keys.TIRE_INTERVAL_KM] = imported.tireIntervalKm.coerceAtLeast(0)
+            prefs[Keys.AC_FILTER_INTERVAL_KM] = imported.acFilterIntervalKm.coerceAtLeast(0)
+            prefs[Keys.TAX_DUE_DATE_MS] = imported.taxDueDateMillis.coerceAtLeast(0L)
+            prefs[Keys.INSURANCE_DUE_DATE_MS] = imported.insuranceDueDateMillis.coerceAtLeast(0L)
+            prefs[Keys.NOTIF_BANNER_ENABLED] = imported.notifBannerEnabled
+            prefs[Keys.NOTIF_FOCUS_MODE] = imported.notifFocusMode
+            prefs[Keys.NOTIF_ALLOWED_PACKAGES] = imported.notifAllowedPackages
+            prefs[Keys.AUTO_RESUME_MEDIA] = imported.autoResumeMedia
+            prefs[Keys.MCU_BRIGHTNESS_SYNC] = imported.mcuBrightnessSync
+            prefs[Keys.DAY_BRIGHTNESS] = imported.dayBrightness.coerceIn(30, 255)
+            prefs[Keys.NIGHT_BRIGHTNESS] = imported.nightBrightness.coerceIn(10, 255)
+            for (slot in TopwaySlot.entries) {
+                val target = imported.topwayOverrides[slot]
+                if (target != null) {
+                    prefs[Keys.topwayOverrideKey(slot)] = serializeCandidateTarget(target)
+                } else {
+                    prefs.remove(Keys.topwayOverrideKey(slot))
+                }
+            }
+        }
     }
 
     suspend fun setAutoResumeMedia(enabled: Boolean) {
@@ -233,6 +368,116 @@ class LauncherPreferencesRepository(private val context: Context) {
                 packageName = parts[0],
                 activityClassName = parts.getOrNull(1)?.takeIf { it.isNotBlank() },
             )
+        }
+
+        fun exportToJson(prefs: LauncherPreferences): String {
+            val obj = JSONObject()
+            obj.put("version", 1)
+            obj.put("dashboardMode", prefs.dashboardMode.name)
+            obj.put("dockPosition", prefs.dockPosition.name)
+            obj.put("dockIconStyle", prefs.dockIconStyle.name)
+            obj.put("speedUnit", prefs.speedUnit.name)
+            obj.put("themeMode", prefs.themeMode.name)
+            obj.put("accentColor", prefs.accentColor.name)
+            obj.put("dockTopwaySlots", JSONArray(prefs.dockTopwaySlots.map { it.id }))
+            obj.put("pinnedPackages", JSONArray(prefs.pinnedPackages))
+            obj.put("hiddenPackages", JSONArray(prefs.hiddenPackages.toList()))
+            val overridesObj = JSONObject()
+            prefs.topwayOverrides.forEach { (slot, target) ->
+                overridesObj.put(slot.id, serializeCandidateTarget(target))
+            }
+            obj.put("topwayOverrides", overridesObj)
+            obj.put("speedWarningKmh", prefs.speedWarningKmh)
+            obj.put("speedOffsetKmh", prefs.speedOffsetKmh)
+            obj.put("speedChimeEnabled", prefs.speedChimeEnabled)
+            obj.put("restReminderEnabled", prefs.restReminderEnabled)
+            obj.put("autoResetTripA", prefs.autoResetTripA)
+            obj.put("serviceIntervalKm", prefs.serviceIntervalKm)
+            obj.put("oilIntervalKm", prefs.oilIntervalKm)
+            obj.put("tireIntervalKm", prefs.tireIntervalKm)
+            obj.put("acFilterIntervalKm", prefs.acFilterIntervalKm)
+            obj.put("taxDueDateMillis", prefs.taxDueDateMillis)
+            obj.put("insuranceDueDateMillis", prefs.insuranceDueDateMillis)
+            obj.put("notifBannerEnabled", prefs.notifBannerEnabled)
+            obj.put("notifFocusMode", prefs.notifFocusMode)
+            obj.put("notifAllowedPackages", JSONArray(prefs.notifAllowedPackages.toList()))
+            obj.put("autoResumeMedia", prefs.autoResumeMedia)
+            obj.put("mcuBrightnessSync", prefs.mcuBrightnessSync)
+            obj.put("dayBrightness", prefs.dayBrightness)
+            obj.put("nightBrightness", prefs.nightBrightness)
+            return obj.toString(2)
+        }
+
+        fun importFromJson(raw: String): LauncherPreferences? {
+            return runCatching {
+                val obj = JSONObject(raw)
+                val dockSlots = mutableListOf<TopwaySlot>()
+                obj.optJSONArray("dockTopwaySlots")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        TopwaySlot.fromId(arr.optString(i))?.let { dockSlots.add(it) }
+                    }
+                }
+                val pinned = mutableListOf<String>()
+                obj.optJSONArray("pinnedPackages")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val pkg = arr.optString(i)
+                        if (pkg.isNotBlank()) pinned.add(pkg)
+                    }
+                }
+                val hidden = mutableSetOf<String>()
+                obj.optJSONArray("hiddenPackages")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val pkg = arr.optString(i)
+                        if (pkg.isNotBlank()) hidden.add(pkg)
+                    }
+                }
+                val notifAllowed = mutableSetOf<String>()
+                obj.optJSONArray("notifAllowedPackages")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val pkg = arr.optString(i)
+                        if (pkg.isNotBlank()) notifAllowed.add(pkg)
+                    }
+                }
+                val overrides = mutableMapOf<TopwaySlot, CandidateTarget>()
+                obj.optJSONObject("topwayOverrides")?.let { oObj ->
+                    for (slot in TopwaySlot.entries) {
+                        val value = oObj.optString(slot.id)
+                        if (value.isNotBlank()) {
+                            parseCandidateTarget(value)?.let { overrides[slot] = it }
+                        }
+                    }
+                }
+                LauncherPreferences(
+                    dashboardMode = runCatching { DashboardMode.valueOf(obj.optString("dashboardMode")) }.getOrDefault(DashboardMode.ENTHUSIAST),
+                    dockPosition = runCatching { DockPosition.valueOf(obj.optString("dockPosition")) }.getOrDefault(DockPosition.RIGHT),
+                    dockIconStyle = runCatching { DockIconStyle.valueOf(obj.optString("dockIconStyle")) }.getOrDefault(DockIconStyle.MONOCHROME),
+                    speedUnit = runCatching { SpeedUnit.valueOf(obj.optString("speedUnit")) }.getOrDefault(SpeedUnit.KMH),
+                    themeMode = runCatching { ThemeMode.valueOf(obj.optString("themeMode")) }.getOrDefault(ThemeMode.DARK),
+                    accentColor = runCatching { AccentColorPreset.valueOf(obj.optString("accentColor")) }.getOrDefault(AccentColorPreset.ELECTRIC_CYAN),
+                    dockTopwaySlots = if (obj.has("dockTopwaySlots")) dockSlots else listOf(TopwaySlot.NAVIGATION, TopwaySlot.RADIO, TopwaySlot.ZLINK_CARPLAY),
+                    pinnedPackages = pinned.take(6),
+                    hiddenPackages = hidden,
+                    topwayOverrides = overrides,
+                    speedWarningKmh = obj.optInt("speedWarningKmh", 0).coerceAtLeast(0),
+                    speedOffsetKmh = obj.optInt("speedOffsetKmh", 0).coerceIn(-15, 15),
+                    speedChimeEnabled = obj.optBoolean("speedChimeEnabled", false),
+                    restReminderEnabled = obj.optBoolean("restReminderEnabled", false),
+                    autoResetTripA = obj.optBoolean("autoResetTripA", false),
+                    serviceIntervalKm = obj.optInt("serviceIntervalKm", 5000).coerceAtLeast(0),
+                    oilIntervalKm = obj.optInt("oilIntervalKm", 5000).coerceAtLeast(0),
+                    tireIntervalKm = obj.optInt("tireIntervalKm", 10000).coerceAtLeast(0),
+                    acFilterIntervalKm = obj.optInt("acFilterIntervalKm", 10000).coerceAtLeast(0),
+                    taxDueDateMillis = obj.optLong("taxDueDateMillis", 0L).coerceAtLeast(0L),
+                    insuranceDueDateMillis = obj.optLong("insuranceDueDateMillis", 0L).coerceAtLeast(0L),
+                    notifBannerEnabled = obj.optBoolean("notifBannerEnabled", false),
+                    notifFocusMode = obj.optBoolean("notifFocusMode", true),
+                    notifAllowedPackages = notifAllowed,
+                    autoResumeMedia = obj.optBoolean("autoResumeMedia", false),
+                    mcuBrightnessSync = obj.optBoolean("mcuBrightnessSync", false),
+                    dayBrightness = obj.optInt("dayBrightness", 220).coerceIn(30, 255),
+                    nightBrightness = obj.optInt("nightBrightness", 70).coerceIn(10, 255),
+                )
+            }.getOrNull()
         }
     }
 }

@@ -13,10 +13,13 @@ import com.panji.headunitlauncher.data.apps.AppEntry
 import com.panji.headunitlauncher.data.apps.InstalledAppsRepository
 import com.panji.headunitlauncher.data.media.MediaSessionRepository
 import com.panji.headunitlauncher.data.media.MediaUiState
+import com.panji.headunitlauncher.data.navigation.DriverBannerNotification
+import com.panji.headunitlauncher.data.navigation.DriverNotificationRepository
 import com.panji.headunitlauncher.data.navigation.NavigationStateRepository
 import com.panji.headunitlauncher.data.navigation.NavigationUiState
 import com.panji.headunitlauncher.data.prefs.AccentColorPreset
 import com.panji.headunitlauncher.data.prefs.DashboardMode
+import com.panji.headunitlauncher.data.prefs.DockIconStyle
 import com.panji.headunitlauncher.data.prefs.DockPosition
 import com.panji.headunitlauncher.data.prefs.LauncherPreferences
 import com.panji.headunitlauncher.data.prefs.LauncherPreferencesRepository
@@ -56,6 +59,7 @@ data class HeadunitUiState(
     val telemetry: TelemetryState = TelemetryState(),
     val media: MediaUiState = MediaUiState(),
     val navigation: NavigationUiState = NavigationUiState(),
+    val driverBanner: DriverBannerNotification? = null,
     val weather: WeatherState = WeatherState(),
     val isMcuHeadlightNight: Boolean = false,
     val isNightDimmed: Boolean = false,
@@ -113,6 +117,7 @@ class HeadunitViewModel(
         installedAppsRepository.iconRevision,
         installedAppsRepository.isLoading,
         resolvedTopwaySlots,
+        DriverNotificationRepository.latestBanner,
     ) { values ->
         val prefs = values[0] as LauncherPreferences
         val telemetry = values[1] as TelemetryState
@@ -129,11 +134,13 @@ class HeadunitViewModel(
         val isLoadingApps = values[10] as Boolean
         @Suppress("UNCHECKED_CAST")
         val resolvedSlots = values[11] as Map<TopwaySlot, ResolvedTopwaySlot>
+        val driverBanner = values[12] as DriverBannerNotification?
         HeadunitUiState(
             preferences = prefs,
             telemetry = telemetry,
             media = media,
             navigation = navigation,
+            driverBanner = driverBanner,
             weather = weather,
             isMcuHeadlightNight = isMcuHeadlightNight,
             isNightDimmed = isNightDimmed,
@@ -154,6 +161,22 @@ class HeadunitViewModel(
             gpsTelemetryRepository.telemetry.collect { telemetry ->
                 weatherRepository.updateLocation(telemetry.latitude, telemetry.longitude)
             }
+        }
+        viewModelScope.launch {
+            preferencesRepository.preferencesFlow
+                .map { it.autoResetTripA }
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    gpsTelemetryRepository.setAutoResetTripA(enabled)
+                }
+        }
+        viewModelScope.launch {
+            preferencesRepository.preferencesFlow
+                .map { if (it.notifBannerEnabled) it.notifAllowedPackages else emptySet() }
+                .distinctUntilChanged()
+                .collect { allowed ->
+                    DriverNotificationRepository.setAllowedPackages(allowed)
+                }
         }
         viewModelScope.launch {
             preferencesRepository.preferencesFlow
@@ -242,12 +265,26 @@ class HeadunitViewModel(
 
     fun resetTrip() = gpsTelemetryRepository.resetTrip()
     fun resetTripB() = gpsTelemetryRepository.resetTripB()
+    fun clearTripLog() = gpsTelemetryRepository.clearTripLog()
+    fun dismissDriverBanner() = DriverNotificationRepository.dismiss()
 
     fun mediaPlayPause() = mediaSessionRepository.playPause()
     fun mediaNext() = mediaSessionRepository.skipToNext()
     fun mediaPrevious() = mediaSessionRepository.skipToPrevious()
     fun skipToQueueItem(queueId: Long) = mediaSessionRepository.skipToQueueItem(queueId)
     fun openActiveMediaApp() = mediaSessionRepository.openActiveMediaApp()
+    fun getMusicVolume(): Int = mediaSessionRepository.getMusicVolume()
+    fun getMaxMusicVolume(): Int = mediaSessionRepository.getMaxMusicVolume()
+    fun setMusicVolume(volume: Int) = mediaSessionRepository.setMusicVolume(volume)
+    fun isMusicMuted(): Boolean = mediaSessionRepository.isMusicMuted()
+    fun toggleMuteMusic(): Boolean = mediaSessionRepository.toggleMuteMusic()
+
+    fun launchSplitScreen(primaryPackage: String, secondaryPackage: String) {
+        val ok = topwayAppRegistry.launchSplitScreen(primaryPackage, secondaryPackage)
+        if (!ok) {
+            _toastEvents.tryEmit("Split-screen tidak didukung atau aplikasi tidak tersedia.")
+        }
+    }
 
     fun launchPackage(packageName: String): Boolean {
         val launched = topwayAppRegistry.launchTarget(CandidateTarget(packageName))
@@ -322,6 +359,10 @@ class HeadunitViewModel(
         viewModelScope.launch { preferencesRepository.setDockPosition(position) }
     }
 
+    fun setDockIconStyle(style: DockIconStyle) {
+        viewModelScope.launch { preferencesRepository.setDockIconStyle(style) }
+    }
+
     fun setSpeedUnit(unit: SpeedUnit) {
         viewModelScope.launch { preferencesRepository.setSpeedUnit(unit) }
     }
@@ -358,8 +399,66 @@ class HeadunitViewModel(
         viewModelScope.launch { preferencesRepository.setSpeedOffsetKmh(offsetKmh) }
     }
 
+    fun setSpeedChimeEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setSpeedChimeEnabled(enabled) }
+    }
+
+    fun setRestReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setRestReminderEnabled(enabled) }
+    }
+
+    fun setAutoResetTripA(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setAutoResetTripA(enabled) }
+    }
+
     fun setServiceIntervalKm(km: Int) {
         viewModelScope.launch { preferencesRepository.setServiceIntervalKm(km) }
+    }
+
+    fun setOilIntervalKm(km: Int) {
+        viewModelScope.launch { preferencesRepository.setOilIntervalKm(km) }
+    }
+
+    fun setTireIntervalKm(km: Int) {
+        viewModelScope.launch { preferencesRepository.setTireIntervalKm(km) }
+    }
+
+    fun setAcFilterIntervalKm(km: Int) {
+        viewModelScope.launch { preferencesRepository.setAcFilterIntervalKm(km) }
+    }
+
+    fun setTaxDueDateMillis(millis: Long) {
+        viewModelScope.launch { preferencesRepository.setTaxDueDateMillis(millis) }
+    }
+
+    fun setInsuranceDueDateMillis(millis: Long) {
+        viewModelScope.launch { preferencesRepository.setInsuranceDueDateMillis(millis) }
+    }
+
+    fun setNotifBannerEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setNotifBannerEnabled(enabled) }
+    }
+
+    fun setNotifFocusMode(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setNotifFocusMode(enabled) }
+    }
+
+    fun toggleNotifAllowedPackage(packageName: String) {
+        viewModelScope.launch { preferencesRepository.toggleNotifAllowedPackage(packageName) }
+    }
+
+    fun exportPreferencesJson(): String = LauncherPreferencesRepository.exportToJson(uiState.value.preferences)
+
+    fun importPreferencesJson(rawJson: String) {
+        val imported = LauncherPreferencesRepository.importFromJson(rawJson)
+        if (imported == null) {
+            _toastEvents.tryEmit("File backup tidak valid.")
+            return
+        }
+        viewModelScope.launch {
+            preferencesRepository.applyImportedPreferences(imported)
+            _toastEvents.tryEmit("Pengaturan berhasil dipulihkan.")
+        }
     }
 
     fun setAutoResumeMedia(enabled: Boolean) {

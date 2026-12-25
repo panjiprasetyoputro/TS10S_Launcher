@@ -2,6 +2,26 @@
 
 All notable changes to **Topway Mini Launcher** (formerly **TS10S Auto Launcher**) are documented in this file.
 
+## [v1.3.0] - 2026-12-25
+
+### Added
+- **Speed-Adaptive Mini-Map Zoom & Disk Cache** (`LiveMiniMapBackdrop`): Automatically switches OpenStreetMap zoom between `17` (`< 30 km/h`), `16` (`30–70 km/h`), and `15` (`> 70 km/h`), backed by a `50 MB` LRU disk cache (`cacheDir/osm_tiles`).
+- **Quick Media Volume/Mute & Audio Source Shortcuts** (`MediaSessionRepository`, `DashboardScreen`): Adds 1-tap `STREAM_MUSIC` mute toggle inside media controls and Quick Hub, plus `Putar Radio FM` / `Buka ZLink` chips when media is idle.
+- **Moving Average Speed, Trip Log & Auto-Reset Trip A** (`GpsTelemetryRepository`, `DashboardQuickTools`): Computes moving average speed, records up to 25 completed trips in a local `TripLogDialog`, and supports optional Auto-Reset Trip A after `> 4h` parked or day change.
+- **Multi-Item Ertiga 2024 Maintenance & Tax Tracker** (`SettingsScreen`, `DashboardScreen`): Tracks Oil, Periodic Service, Tire Rotation, AC Filter (Trip B), plus STNK Tax and Insurance due dates with stationary `H-14` header badges.
+- **Driver Notification Banner & Focus Mode** (`DriverNotificationRepository`, `HeadunitNotificationListenerService`): Opt-in 4-second compact notification banner reusing existing Notification Access, automatically hidden above `60 km/h` when Focus Mode is active.
+- **GPS Sunrise/Sunset & 12h Rain Alerts** (`Theme.kt`, `WeatherRepository`): Offline solar sunrise/sunset calculation for `ThemeMode.AUTO_TIME` when GPS coords are available, plus 3/6/12-hour Open-Meteo rain probability and header rain alert indicator.
+- **Speed Warning Chime & Rest Reminder** (`DashboardQuickTools`, `DashboardScreen`): Optional gentle `ToneGenerator` chime (20s cooldown) when exceeding `speedWarningKmh`, plus continuous driving rest badge after `>= 2 hours`.
+- **Indoor Parking Zone & Duration Timer** (`ParkingLocationDialog`): Floor/zone chips (`B1`–`B3`, `L1`–`L5`), optional note (`"Pilar C4"`), and live parking duration readout on the header `P` button.
+- **1-Tap Split-Screen Presets** (`TopwayAppRegistry`, `DashboardScreen`, `AppDrawerScreen`): Launches adjacent split-screen pairs (`Google Maps + Spotify`, or Maps + any app from App Drawer long-press) using `FLAG_ACTIVITY_LAUNCH_ADJACENT`.
+- **Settings Backup & Restore (`.json`)** (`LauncherPreferencesRepository`, `SettingsScreen`): Export/import launcher configuration via Storage Access Framework (`CreateDocument` / `OpenDocument`) without extra storage permissions.
+
+### Changed
+- **2-Panel Landscape Settings** (`SettingsScreen`): Reorganized into a `230dp` category sidebar (`Tampilan`, `Quick Dock`, `App Mapper`, `Ertiga & MCU`, `Sistem & Backup`) with right content panel, plus checkmark + outer ring on active accent color swatches.
+- **Anti-Glare Day Mode & Ertiga Contrast** (`Theme.kt`, `DashboardScreen`): Softened Light Mode surfaces (`#DCE3EC` / `#EBF0F6` / `#F3F6FA` / `#B8C5D6`), strengthened asphalt ground shadow under the white 2024 Suzuki Ertiga, and standardized speed unit labels.
+- **Dashboard & Navigation Polish**: Compacted `StatusHeaderBar` (`EEE, dd MMM`, flat passive status chips, uniform `48dp` action buttons), added frosted top banner in `ActiveNavigationPanel`, deduplicated `Enthusiast` Quick Hub tiles, enriched `UniversalMediaCard` (album, player badge, `tnum` timestamps, Light Mode button contrast), removed duplicate Minimalist compass text, and highlighted the active row in `DAFTAR PUTAR`.
+- **Quick Dock & App Drawer Ergonomics** (`QuickDock`, `AppDrawerScreen`): Added `Monokrom` / `Berwarna` dock icon style option, Light Mode circular icon backing badge, overflow scroll indicator, renamed `"Atur"` to `"Launcher"` (`Tune`), and added category chips, `"Kelola Dock"`, A–Z jump bar, and all-6-slot long-press mapping in App Drawer.
+
 ## [v1.2.2] - 2026-12-25
 
 ### Fixed

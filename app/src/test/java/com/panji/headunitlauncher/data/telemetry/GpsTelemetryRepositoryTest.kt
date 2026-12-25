@@ -65,4 +65,22 @@ class GpsTelemetryRepositoryTest {
         assertFalse(GpsTelemetryRepository.isFixStale(GpsStatus.LOCKED, 5_000L, 10_000L))
         assertTrue(GpsTelemetryRepository.isFixStale(GpsStatus.LOCKED, 1_000L, 8_000L))
     }
+
+    @Test
+    fun `computeMovingAvgSpeedKmh computes speed from moving time with fallback`() {
+        assertEquals(0f, GpsTelemetryRepository.computeMovingAvgSpeedKmh(0f, 100L, 100L), 0.01f)
+        // 10 km in 600s (10 min) = 60 km/h
+        assertEquals(60f, GpsTelemetryRepository.computeMovingAvgSpeedKmh(10_000f, 600L, 900L), 0.1f)
+        // Fallback to totalDurationSeconds when movingSeconds is 0
+        assertEquals(40f, GpsTelemetryRepository.computeMovingAvgSpeedKmh(10_000f, 0L, 900L), 0.1f)
+    }
+
+    @Test
+    fun `shouldAutoResetTripA triggers after 4h gap`() {
+        val now = 1_700_000_000_000L
+        assertFalse(GpsTelemetryRepository.shouldAutoResetTripA(0L, now, 5000f))
+        assertFalse(GpsTelemetryRepository.shouldAutoResetTripA(now - 60_000L, now, 0f))
+        assertFalse(GpsTelemetryRepository.shouldAutoResetTripA(now - 60_000L, now, 5000f))
+        assertTrue(GpsTelemetryRepository.shouldAutoResetTripA(now - (5 * 60 * 60 * 1000L), now, 5000f))
+    }
 }

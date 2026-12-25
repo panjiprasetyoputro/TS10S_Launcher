@@ -12,19 +12,27 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -38,9 +46,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,8 +74,21 @@ import com.panji.headunitlauncher.ui.theme.liquidGlass
 
 private enum class DrawerFilter(val label: String) {
     ALL("Semua"),
+    NAV("Navigasi"),
+    MEDIA("Media"),
     PINNED("Favorit"),
     HIDDEN("Tersembunyi"),
+}
+
+private fun isNavApp(pkg: String): Boolean {
+    val lower = pkg.lowercase()
+    return lower.contains("maps") || lower.contains("waze") || lower.contains("nav") || lower.contains("gps")
+}
+
+private fun isMediaApp(pkg: String): Boolean {
+    val lower = pkg.lowercase()
+    return lower.contains("spotify") || lower.contains("music") || lower.contains("youtube") ||
+        lower.contains("radio") || lower.contains("audio") || lower.contains("vlc") || lower.contains("plex")
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -77,9 +100,13 @@ fun AppDrawerScreen(
     onToggleHide: (String) -> Unit,
     onMapToTopwaySlot: (TopwaySlot, CandidateTarget) -> Unit,
     onOpenAppInfo: (String) -> Unit,
+    onManageDock: () -> Unit = {},
+    onLaunchSplitScreen: (String, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalHeadunitColors.current
+    val gridState = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
     var searchQuery by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf(DrawerFilter.ALL) }
     var selectedAppForOptions by remember { mutableStateOf<AppEntry?>(null) }
@@ -94,11 +121,20 @@ fun AppDrawerScreen(
                 app.packageName.contains(searchQuery, ignoreCase = true)
             val matchesFilter = when (activeFilter) {
                 DrawerFilter.ALL -> !hiddenSet.contains(app.packageName)
+                DrawerFilter.NAV -> !hiddenSet.contains(app.packageName) && isNavApp(app.packageName)
+                DrawerFilter.MEDIA -> !hiddenSet.contains(app.packageName) && isMediaApp(app.packageName)
                 DrawerFilter.PINNED -> pinnedSet.contains(app.packageName)
                 DrawerFilter.HIDDEN -> hiddenSet.contains(app.packageName)
             }
             matchesQuery && matchesFilter
         }
+    }
+
+    val indexLetters = remember(filteredApps) {
+        filteredApps.mapNotNull { it.label.firstOrNull()?.uppercaseChar() }
+            .filter { it in 'A'..'Z' }
+            .distinct()
+            .sorted()
     }
 
     Column(
@@ -146,21 +182,49 @@ fun AppDrawerScreen(
                 val selected = activeFilter == filter
                 Box(
                     modifier = Modifier
+                        .heightIn(min = 44.dp)
                         .liquidGlass(
                             shape = RoundedCornerShape(HeadunitRadii.small),
                             elevated = !selected,
                             accentTint = if (selected) colors.accent else null,
                         )
                         .clickable(role = Role.Tab) { activeFilter = filter }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = filter.label,
                         color = if (selected) colors.accent else colors.primaryText,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     )
                 }
+            }
+
+            Row(
+                modifier = Modifier
+                    .heightIn(min = 44.dp)
+                    .liquidGlass(
+                        shape = RoundedCornerShape(HeadunitRadii.small),
+                        elevated = true,
+                    )
+                    .clickable(role = Role.Button, onClick = onManageDock)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Tune,
+                    contentDescription = "Kelola Dock",
+                    tint = colors.accent,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = "Kelola Dock",
+                    color = colors.accent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                )
             }
         }
 
@@ -205,13 +269,20 @@ fun AppDrawerScreen(
                 )
             }
         } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(5),
-                contentPadding = PaddingValues(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            Row(
                 modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                LazyVerticalGrid(
+                    state = gridState,
+                    columns = GridCells.Fixed(5),
+                    contentPadding = PaddingValues(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                ) {
                 items(filteredApps, key = { it.packageName }) { app ->
                     val isPinned = pinnedSet.contains(app.packageName)
                     val shape = RoundedCornerShape(18.dp)
@@ -286,6 +357,45 @@ fun AppDrawerScreen(
                                 textAlign = TextAlign.Center,
                             )
                         }
+                        }
+                    }
+                }
+
+                if (indexLetters.size > 2) {
+                    Column(
+                        modifier = Modifier
+                            .width(26.dp)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.cardSurface.copy(alpha = 0.55f))
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        indexLetters.forEach { letter ->
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .clickable(role = Role.Button) {
+                                        val idx = filteredApps.indexOfFirst {
+                                            it.label.firstOrNull()?.uppercaseChar() == letter
+                                        }
+                                        if (idx >= 0) {
+                                            scope.launch { gridState.animateScrollToItem(idx) }
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = letter.toString(),
+                                    color = colors.secondaryText,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -315,11 +425,52 @@ fun AppDrawerScreen(
                     }) {
                         Text(if (isHidden) "Tampilkan di App Drawer" else "Sembunyikan dari App Drawer")
                     }
-                    TextButton(onClick = {
-                        onMapToTopwaySlot(TopwaySlot.RADIO, CandidateTarget(app.packageName))
-                        selectedAppForOptions = null
-                    }) {
-                        Text("Jadikan Target Slot Radio")
+                    Text(
+                        text = "Petakan ke Slot Quick Hub:",
+                        color = colors.secondaryText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        TopwaySlot.entries.take(3).forEach { slot ->
+                            TextButton(
+                                onClick = {
+                                    onMapToTopwaySlot(slot, CandidateTarget(app.packageName))
+                                    selectedAppForOptions = null
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(slot.displayName.substringBefore(' '), fontSize = 12.sp)
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        TopwaySlot.entries.drop(3).forEach { slot ->
+                            TextButton(
+                                onClick = {
+                                    onMapToTopwaySlot(slot, CandidateTarget(app.packageName))
+                                    selectedAppForOptions = null
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(slot.displayName.substringBefore(' '), fontSize = 12.sp)
+                            }
+                        }
+                    }
+                    if (app.packageName != "com.google.android.apps.maps") {
+                        TextButton(onClick = {
+                            onLaunchSplitScreen("com.google.android.apps.maps", app.packageName)
+                            selectedAppForOptions = null
+                        }) {
+                            Text("Buka Split-Screen dengan Google Maps")
+                        }
                     }
                     TextButton(onClick = {
                         onOpenAppInfo(app.packageName)
