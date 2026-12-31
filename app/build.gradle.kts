@@ -12,8 +12,8 @@ android {
         applicationId = "com.panji.headunitlauncher"
         minSdk = 28
         targetSdk = 34
-        versionCode = 6
-        versionName = "1.3.1"
+        versionCode = 7
+        versionName = "1.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

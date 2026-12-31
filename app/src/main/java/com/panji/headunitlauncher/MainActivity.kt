@@ -173,6 +173,7 @@ class MainActivity : ComponentActivity() {
                                 uiState = uiState,
                                 initialCategory = settingsInitialCategory,
                                 onSetDashboardMode = viewModel::setDashboardMode,
+                                onSetBentoPalette = viewModel::setBentoPalette,
                                 onSetDockPosition = viewModel::setDockPosition,
                                 onSetDockIconStyle = viewModel::setDockIconStyle,
                                 onSetSpeedUnit = viewModel::setSpeedUnit,

@@ -1,6 +1,9 @@
 package com.panji.headunitlauncher.data.navigation
 
 import android.app.Notification
+import android.graphics.drawable.Icon
+import com.panji.headunitlauncher.media.HeadunitNotificationListenerService
+import com.panji.headunitlauncher.ui.dashboard.computeAdaptiveMapZoom
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -101,5 +104,20 @@ class NavigationStateRepositoryTest {
         assertTrue(NavigationStateRepository.navigationState.value.isNavigating)
         NavigationStateRepository.clearIfPackageMatches("com.waze")
         assertEquals(false, NavigationStateRepository.navigationState.value.isNavigating)
+    }
+
+    @Test
+    fun `computeAdaptiveMapZoom applies hysteresis to avoid flicker near thresholds`() {
+        assertEquals(17, computeAdaptiveMapZoom(20f))
+        assertEquals(16, computeAdaptiveMapZoom(50f))
+        assertEquals(15, computeAdaptiveMapZoom(80f))
+        assertEquals(17, computeAdaptiveMapZoom(30f, currentZoom = 17))
+        assertEquals(16, computeAdaptiveMapZoom(33f, currentZoom = 17))
+        assertEquals(16, computeAdaptiveMapZoom(28f, currentZoom = 16))
+        assertEquals(17, computeAdaptiveMapZoom(26f, currentZoom = 16))
+        assertEquals(16, computeAdaptiveMapZoom(72f, currentZoom = 16))
+        assertEquals(15, computeAdaptiveMapZoom(74f, currentZoom = 16))
+        assertEquals(15, computeAdaptiveMapZoom(68f, currentZoom = 15))
+        assertEquals(16, computeAdaptiveMapZoom(66f, currentZoom = 15))
     }
 }

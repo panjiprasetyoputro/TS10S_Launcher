@@ -18,6 +18,7 @@ import com.panji.headunitlauncher.data.navigation.DriverNotificationRepository
 import com.panji.headunitlauncher.data.navigation.NavigationStateRepository
 import com.panji.headunitlauncher.data.navigation.NavigationUiState
 import com.panji.headunitlauncher.data.prefs.AccentColorPreset
+import com.panji.headunitlauncher.data.prefs.BentoPalette
 import com.panji.headunitlauncher.data.prefs.DashboardMode
 import com.panji.headunitlauncher.data.prefs.DockIconStyle
 import com.panji.headunitlauncher.data.prefs.DockPosition
@@ -353,6 +354,10 @@ class HeadunitViewModel(
 
     fun setDashboardMode(mode: DashboardMode) {
         viewModelScope.launch { preferencesRepository.setDashboardMode(mode) }
+    }
+
+    fun setBentoPalette(palette: BentoPalette) {
+        viewModelScope.launch { preferencesRepository.setBentoPalette(palette) }
     }
 
     fun setDockPosition(position: DockPosition) {

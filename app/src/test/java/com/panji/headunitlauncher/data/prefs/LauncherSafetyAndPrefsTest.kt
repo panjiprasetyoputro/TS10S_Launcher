@@ -58,4 +58,25 @@ class LauncherSafetyAndPrefsTest {
 
         assertNull(LauncherPreferencesRepository.parseCandidateTarget(""))
     }
+
+    @Test
+    fun `all five BentoPalette entries resolve distinct dark and light tokens`() {
+        val heroDarkColors = mutableSetOf<androidx.compose.ui.graphics.Color>()
+        assertEquals(3, DashboardMode.entries.size)
+        assertEquals(DashboardMode.SWISS_BENTO, DashboardMode.valueOf("SWISS_BENTO"))
+        assertEquals(5, BentoPalette.entries.size)
+
+        for (palette in BentoPalette.entries) {
+            assertEquals(palette, BentoPalette.valueOf(palette.name))
+            val dark = com.panji.headunitlauncher.ui.dashboard.resolveBentoPaletteTokens(palette, isDark = true)
+            val light = com.panji.headunitlauncher.ui.dashboard.resolveBentoPaletteTokens(palette, isDark = false)
+            assertTrue(dark.heroBg.alpha == 1f)
+            assertTrue(light.heroBg.alpha == 1f)
+            assertTrue(dark.heroInk != dark.heroBg)
+            assertTrue(light.heroInk != light.heroBg)
+            assertTrue(dark.mediaBtnInk != dark.mediaBtnBg)
+            heroDarkColors.add(dark.heroBg)
+        }
+        assertEquals(5, heroDarkColors.size)
+    }
 }

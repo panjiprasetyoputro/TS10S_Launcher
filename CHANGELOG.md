@@ -2,6 +2,20 @@
 
 All notable changes to **Topway Mini Launcher** (formerly **TS10S Auto Launcher**) are documented in this file.
 
+## [v1.4.0] - 2026-12-31
+
+### Added
+- **Swiss Bento Dashboard Mode (RHD Layout)** (`SwissBentoDashboard`, `DashboardScreen`, `SettingsScreen`): Adds a 3rd driving dashboard mode tailored for right-hand-drive **Suzuki Ertiga 2024** ergonomics on `1280 × 720` landscape displays.
+  - **Left (Info & Status)**: `Waktu Jalan` driving timer with 2-hour rest progress bar, `Cuaca` (auto rain-blue tint when `hasRainAlert`), toggleable `Trip A ⇄ / Trip B`, `Avg / Max` summary, and `Suzuki Ertiga 2024` card (`ertiga_2024_white.png` + `Oli` & `STNK` pills turning alert-red when due soon, tap opens `TripLogDialog`).
+  - **Center (Hero)**: Bold tabular `Road speed` readout + compass heading + 20-pill segmented bar (`> limit` highlights crimson). Automatically expands into a real **OpenStreetMap Heading-Up** navigation view with top turn-by-turn notification banner, `Split Spotify`, and `Buka Peta` when Maps/Waze navigation is active (bitmap safety guards included).
+  - **Right (RHD Driver's Reach)**: Live **Swiss Analog Clock** (`repeatOnLifecycle`), 2×2 tactile shortcuts (`Navigasi`, `Kamera`, `Radio FM`, `ZLink`), and split **Media / Spotify** card (`Kontrol` | `Daftar Putar` 3-row interactive queue).
+- **5 Selectable Bento Color Palettes** (`BentoPalette`, `SettingsScreen`, `LauncherPreferencesRepository`): Choose between **Classic Swiss**, **Braun**, **Night Amber**, **Suzuki Pearl**, and **Pastel Nordic** directly in **Settings → Tampilan**, each tuned for both Night and Day (anti-glare) themes with DataStore persistence and JSON backup/restore support.
+- **Map Rendering Hardening & Zoom Hysteresis** (`LiveMiniMapBackdrop`, `NavigationStateRepositoryTest`): Added `±3 km/h` hysteresis to `computeAdaptiveMapZoom`, guarded coordinate math (`isFinite` and Web Mercator latitude bounds), included `zoom` in tile-availability key, switched disk cache writes to atomic `.tmp` rename with corrupt-file cleanup, and added unit tests.
+- **Unit Tests** (`LauncherSafetyAndPrefsTest`): Verified all 5 `BentoPalette` entries resolve distinct, valid Dark and Light token sets.
+
+### Changed
+- **Dashboard Mode Switcher** (`DashboardScreen`): Cycles cleanly through `Enthusiast` → `Minimalist` → `Bento`.
+
 ## [v1.3.1] - 2026-12-31
 
 ### Fixed

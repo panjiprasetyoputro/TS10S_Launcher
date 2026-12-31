@@ -71,6 +71,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.panji.headunitlauncher.data.prefs.AccentColorPreset
+import com.panji.headunitlauncher.data.prefs.BentoPalette
 import com.panji.headunitlauncher.data.prefs.DashboardMode
 import com.panji.headunitlauncher.data.prefs.DockIconStyle
 import com.panji.headunitlauncher.data.prefs.DockPosition
@@ -103,6 +104,7 @@ fun SettingsScreen(
     uiState: HeadunitUiState,
     initialCategory: SettingsCategory = SettingsCategory.APPEARANCE,
     onSetDashboardMode: (DashboardMode) -> Unit,
+    onSetBentoPalette: (BentoPalette) -> Unit = {},
     onSetDockPosition: (DockPosition) -> Unit,
     onSetDockIconStyle: (DockIconStyle) -> Unit = {},
     onSetSpeedUnit: (SpeedUnit) -> Unit,
@@ -245,11 +247,97 @@ fun SettingsScreen(
                                 options = listOf(
                                     "Enthusiast" to (uiState.preferences.dashboardMode == DashboardMode.ENTHUSIAST),
                                     "Minimalist" to (uiState.preferences.dashboardMode == DashboardMode.MINIMALIST),
+                                    "Swiss Bento" to (uiState.preferences.dashboardMode == DashboardMode.SWISS_BENTO),
                                 ),
                                 onSelect = { idx ->
-                                    onSetDashboardMode(if (idx == 0) DashboardMode.ENTHUSIAST else DashboardMode.MINIMALIST)
+                                    val mode = when (idx) {
+                                        0 -> DashboardMode.ENTHUSIAST
+                                        1 -> DashboardMode.MINIMALIST
+                                        else -> DashboardMode.SWISS_BENTO
+                                    }
+                                    onSetDashboardMode(mode)
                                 },
                             )
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(text = "Palet Warna Bento", color = colors.primaryText, fontSize = 15.sp)
+                                    if (uiState.preferences.dashboardMode != DashboardMode.SWISS_BENTO) {
+                                        Text(
+                                            text = "Aktif di mode Swiss Bento",
+                                            color = colors.secondaryText,
+                                            fontSize = 12.sp,
+                                        )
+                                    }
+                                }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    BentoPalette.entries.forEach { palette ->
+                                        val selected = uiState.preferences.bentoPalette == palette
+                                        val previewTokens = com.panji.headunitlauncher.ui.dashboard.resolveBentoPaletteTokens(
+                                            palette = palette,
+                                            isDark = colors.isDark,
+                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .heightIn(min = 44.dp)
+                                                .clip(RoundedCornerShape(HeadunitRadii.small))
+                                                .background(if (selected) colors.accentSoft else colors.cardSurfaceElevated)
+                                                .border(
+                                                    width = if (selected) 1.5.dp else 0.75.dp,
+                                                    color = if (selected) colors.accent else colors.cardBorder,
+                                                    shape = RoundedCornerShape(HeadunitRadii.small),
+                                                )
+                                                .semantics {
+                                                    contentDescription = "Palet Bento ${palette.displayName}"
+                                                    semanticsSelected = selected
+                                                }
+                                                .clickable(role = Role.Button) {
+                                                    onSetBentoPalette(palette)
+                                                }
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                listOf(
+                                                    previewTokens.heroBg,
+                                                    previewTokens.driveBg,
+                                                    previewTokens.shortcutBg,
+                                                    previewTokens.mediaBg,
+                                                ).forEach { dotColor ->
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(12.dp)
+                                                            .clip(CircleShape)
+                                                            .background(dotColor)
+                                                            .border(0.5.dp, colors.cardBorder, CircleShape),
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = palette.displayName,
+                                                color = if (selected) colors.accent else colors.primaryText,
+                                                fontSize = 13.sp,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            )
+                                            if (selected) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = colors.accent,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             OptionRow(
                                 label = "Posisi Quick Dock",
                                 options = listOf(

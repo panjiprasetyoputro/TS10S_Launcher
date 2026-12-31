@@ -26,9 +26,10 @@ Runs as a standard Android 12 Home app without requiring root, system signatures
 
 ## Key Features
 
-### 1. Dual Driving Dashboard Modes
+### 1. Triple Driving Dashboard Modes
 - **Enthusiast Mode**: Animated GPS speedometer arc gauge cleanly separated above the transparent **Suzuki Ertiga 2024 (White)** `.png`, compass heading (`N`, `NE`, `E`, ...), **Dual Trip Memory (`Trip A ⇄` / `Trip B ⇄`)** persistent across ACC off/on, Suzuki Ertiga service interval reminder, **GPS Speed Tolerance (`-15` to `+15 km/h`)**, quick **Kamera** & **Navigasi** buttons, speed warning threshold, Universal Media Controller, and 6-tile **Quick Hub**.
 - **Minimalist Mode**: Distraction-free driving layout with large digital speed readout, transparent **Suzuki Ertiga 2024 (White)** `.png` visual with soft ground shadow, tap-to-open active media player, **Buka Spotify / Pemutar** quick-launch button when idle, and live **Spotify / MediaController queue list**.
+- **Swiss Bento Mode (RHD)**: Color-blocked automotive bento layout designed for right-hand-drive ergonomics — **5 selectable palettes** (`Classic Swiss`, `Braun`, `Night Amber`, `Suzuki Pearl`, `Pastel Nordic`) tuned for Night & Day modes, `Waktu Jalan` rest timer, rain-aware `Cuaca`, `Trip A/B`, `Suzuki Ertiga 2024` oil/STNK card, live **Swiss Analog Clock**, 2×2 right-side shortcuts, expanded **Spotify** queue card, and expanded real **OSM Heading-Up** navigation view when Maps/Waze is active.
 - **Status Header Bar**: Date-only beside the **Suzuki Ertiga** emblem badge (no duplicate clock), compact **Wi-Fi / Bluetooth** connectivity pill, **Weather Summary Pill** (Open-Meteo current weather + tap for 3h rain/wind/humidity dialog), **Realtime RAM Usage** (`RAM XX%`, tap for memory detail + **Bersihkan Background**), **Simpan Lokasi Parkir** (`P`), **Dim** (opens Night Dim toggle + system brightness slider + **Mode Jam / Screensaver Malam**), clickable GPS status indicator, and mode switcher. All header controls meet `≥ 44dp` touch targets.
 
 ### 2. Automatic Google Maps / Waze Navigation Overlay & Live Mini-Map
@@ -94,7 +95,7 @@ flowchart TB
 
 ### Project Structure
 ```text
-├── CHANGELOG.md                               # Release history (v1.0.0 – v1.3.1)
+├── CHANGELOG.md                               # Release history (v1.0.0 – v1.4.0)
 ├── DESIGN.md                                  # Design direction, dials (ENERGY/RHYTHM/MOTION), color & radii specs
 ├── anti-slop/audit-001-2026-12-06.md          # UI accessibility & quality audit report
 ├── app/src/main/
@@ -147,7 +148,7 @@ flowchart TB
 ```
 
 ### 2. Build Debug / Release APK
-Prebuilt signed Release APK is available on [GitHub Releases](https://github.com/panjiprasetyoputro/TS10S_Launcher/releases/tag/v1.3.1) (`Topway_Mini_Launcher-v1.3.1.apk`, or build via GitHub Actions).
+Prebuilt signed Release APK is available at [`releases/Topway_Mini_Launcher-v1.4.0.apk`](releases/Topway_Mini_Launcher-v1.4.0.apk) (or via [GitHub Releases](https://github.com/panjiprasetyoputro/TS10S_Launcher/releases/tag/v1.4.0) / GitHub Actions).
 
 ```bash
 ./gradlew assembleRelease
@@ -157,7 +158,7 @@ Prebuilt signed Release APK is available on [GitHub Releases](https://github.com
 ### 3. Install to Topway TS10S via ADB
 For Wireless ADB, `--no-streaming` is recommended for reliability:
 ```bash
-adb install --no-streaming -r -g Topway_Mini_Launcher-v1.3.1.apk
+adb install --no-streaming -r -g releases/Topway_Mini_Launcher-v1.4.0.apk
 ```
 
 ### 4. Post-Install Setup on Head Unit

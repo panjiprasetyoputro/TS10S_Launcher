@@ -61,10 +61,21 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.tan
 
-internal fun computeAdaptiveMapZoom(speedKmh: Float): Int = when {
-    speedKmh < 30f -> 17
-    speedKmh <= 70f -> 16
-    else -> 15
+internal fun computeAdaptiveMapZoom(speedKmh: Float, currentZoom: Int? = null): Int {
+    if (currentZoom == null) {
+        return when {
+            speedKmh < 30f -> 17
+            speedKmh <= 70f -> 16
+            else -> 15
+        }
+    }
+    return when {
+        speedKmh > 73f -> 15
+        speedKmh < 27f -> 17
+        currentZoom == 15 && speedKmh < 67f -> 16
+        currentZoom == 17 && speedKmh >= 33f -> 16
+        else -> currentZoom
+    }
 }
 
 private object MapTileCache {
@@ -111,9 +122,13 @@ private object MapTileCache {
                 runCatching {
                     val file = tileFile(context, zoom, wrappedX, y)
                     if (file.exists() && file.length() > 0L) {
-                        file.setLastModified(System.currentTimeMillis())
                         val decoded = BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
-                        if (decoded != null) return@runCatching decoded
+                        if (decoded != null) {
+                            file.setLastModified(System.currentTimeMillis())
+                            return@runCatching decoded
+                        } else {
+                            file.delete()
+                        }
                     }
                     val url = URL("https://tile.openstreetmap.org/$zoom/$wrappedX/$y.png")
                     val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -121,18 +136,22 @@ private object MapTileCache {
                         readTimeout = 4_000
                         setRequestProperty(
                             "User-Agent",
-                            "TopwayMiniLauncher/1.3.1 (+https://github.com/panjiprasetyoputro/TS10S_Launcher)",
+                            "TopwayMiniLauncher/1.4.0 (+https://github.com/panjiprasetyoputro/TS10S_Launcher)",
                         )
                     }
                     try {
                         if (conn.responseCode != HttpURLConnection.HTTP_OK) return@runCatching null
                         val bytes = conn.inputStream.use { it.readBytes() }
                         if (bytes.isEmpty()) return@runCatching null
+                        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                            ?: return@runCatching null
                         runCatching {
-                            file.writeBytes(bytes)
+                            val tmp = File(file.parentFile, "${file.name}.tmp")
+                            tmp.writeBytes(bytes)
+                            tmp.renameTo(file)
                             trimDiskCacheIfNeeded(context)
                         }
-                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                        decoded
                     } finally {
                         conn.disconnect()
                     }
@@ -167,8 +186,10 @@ fun LiveMiniMapBackdrop(
 ) {
     val context = LocalContext.current
     val colors = LocalHeadunitColors.current
-    val zoom = remember(speedKmh >= 30f, speedKmh > 70f) {
-        computeAdaptiveMapZoom(speedKmh)
+    var zoom by remember { mutableIntStateOf(computeAdaptiveMapZoom(speedKmh)) }
+    LaunchedEffect(speedKmh) {
+        val next = computeAdaptiveMapZoom(speedKmh, currentZoom = zoom)
+        if (next != zoom) zoom = next
     }
     var tileRevision by remember { mutableIntStateOf(0) }
 
@@ -202,7 +223,10 @@ fun LiveMiniMapBackdrop(
     }
 
     val tileCoords = remember(latitude, longitude, zoom) {
-        if (latitude == null || longitude == null) {
+        if (latitude == null || longitude == null ||
+            !latitude.isFinite() || !longitude.isFinite() ||
+            latitude !in -85.0511..85.0511 || longitude !in -180.0..180.0
+        ) {
             null
         } else {
             val n = 2.0.pow(zoom)
@@ -237,7 +261,7 @@ fun LiveMiniMapBackdrop(
         }
     }
 
-    val hasAnyCachedTile = remember(centerTile, tileRevision) {
+    val hasAnyCachedTile = remember(centerTile, zoom, tileRevision) {
         val center = centerTile ?: return@remember false
         val maxTile = 1 shl zoom
         (-1..1).any { dx ->

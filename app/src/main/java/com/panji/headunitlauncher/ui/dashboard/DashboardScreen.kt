@@ -234,10 +234,10 @@ fun DashboardScreen(
             } else null,
             protectedPackages = setOfNotNull(uiState.media.packageName, uiState.navigation.packageName),
             onToggleMode = {
-                val next = if (uiState.preferences.dashboardMode == DashboardMode.ENTHUSIAST) {
-                    DashboardMode.MINIMALIST
-                } else {
-                    DashboardMode.ENTHUSIAST
+                val next = when (uiState.preferences.dashboardMode) {
+                    DashboardMode.ENTHUSIAST -> DashboardMode.MINIMALIST
+                    DashboardMode.MINIMALIST -> DashboardMode.SWISS_BENTO
+                    DashboardMode.SWISS_BENTO -> DashboardMode.ENTHUSIAST
                 }
                 onToggleDashboardMode(next)
             },
@@ -338,6 +338,30 @@ fun DashboardScreen(
                                 onLaunchTopwaySlot(TopwaySlot.NAVIGATION)
                             }
                         },
+                    )
+                }
+                DashboardMode.SWISS_BENTO -> {
+                    SwissBentoDashboardContent(
+                        uiState = uiState,
+                        isMuted = mutedUi,
+                        nowMillis = nowMillis,
+                        onResetTrip = onResetTrip,
+                        onResetTripB = onResetTripB,
+                        onOpenTripLog = { showTripLogDialog = true },
+                        onOpenWeatherDetail = {
+                            onRefreshWeather()
+                            showWeatherDetail = true
+                        },
+                        onMediaPlayPause = onMediaPlayPause,
+                        onMediaNext = onMediaNext,
+                        onMediaPrevious = onMediaPrevious,
+                        onToggleMute = { mutedUi = onToggleMuteMusic() },
+                        onSkipToQueueItem = onSkipToQueueItem,
+                        onOpenActiveMediaApp = onOpenActiveMediaApp,
+                        onOpenNotificationAccess = onOpenNotificationAccess,
+                        onLaunchTopwaySlot = onLaunchTopwaySlot,
+                        onLaunchPackage = onLaunchPackage,
+                        onLaunchSplitScreen = onLaunchSplitScreen,
                     )
                 }
             }
@@ -608,7 +632,11 @@ private fun StatusHeaderBar(
             ) {
                 Icon(Icons.AutoMirrored.Rounded.ViewQuilt, contentDescription = "Mode", tint = colors.accent, modifier = Modifier.size(16.dp))
                 Text(
-                    text = if (dashboardMode == DashboardMode.ENTHUSIAST) "Enthusiast" else "Minimalist",
+                    text = when (dashboardMode) {
+                        DashboardMode.ENTHUSIAST -> "Enthusiast"
+                        DashboardMode.MINIMALIST -> "Minimalist"
+                        DashboardMode.SWISS_BENTO -> "Bento"
+                    },
                     color = colors.accent,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1197,13 +1225,22 @@ private fun ActiveNavigationPanel(
                 val maneuverIcon = navigation.maneuverIcon
                 if (maneuverIcon != null && !maneuverIcon.isRecycled) {
                     val maneuverBitmap = remember(maneuverIcon) {
-                        maneuverIcon.asImageBitmap()
+                        runCatching { maneuverIcon.asImageBitmap() }.getOrNull()
                     }
-                    Image(
-                        bitmap = maneuverBitmap,
-                        contentDescription = "Arah Belokan",
-                        modifier = Modifier.size(48.dp),
-                    )
+                    if (maneuverBitmap != null) {
+                        Image(
+                            bitmap = maneuverBitmap,
+                            contentDescription = "Arah Belokan",
+                            modifier = Modifier.size(48.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Navigation,
+                            contentDescription = "Arah Belokan",
+                            tint = colors.accent,
+                            modifier = Modifier.size(38.dp),
+                        )
+                    }
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.Navigation,
@@ -1605,7 +1642,11 @@ private fun UniversalMediaCard(
             .liquidGlass(shape = shape)
             .clickable(enabled = media.hasNotificationAccess && media.isActive, onClick = onOpenApp),
     ) {
-        val bgArtworkBitmap = remember(media.artwork) { media.artwork?.asImageBitmap() }
+        val bgArtworkBitmap = remember(media.artwork) {
+            media.artwork?.takeUnless { it.isRecycled }?.let { bmp ->
+                runCatching { bmp.asImageBitmap() }.getOrNull()
+            }
+        }
         if (bgArtworkBitmap != null) {
             Image(
                 bitmap = bgArtworkBitmap,
@@ -1683,10 +1724,12 @@ private fun UniversalMediaCard(
                             .border(0.75.dp, colors.cardBorder.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (media.artwork != null) {
-                            val artworkBitmap = remember(media.artwork) {
-                                media.artwork.asImageBitmap()
+                        val artworkBitmap = remember(media.artwork) {
+                            media.artwork?.takeUnless { it.isRecycled }?.let { bmp ->
+                                runCatching { bmp.asImageBitmap() }.getOrNull()
                             }
+                        }
+                        if (artworkBitmap != null) {
                             Image(
                                 bitmap = artworkBitmap,
                                 contentDescription = media.title,

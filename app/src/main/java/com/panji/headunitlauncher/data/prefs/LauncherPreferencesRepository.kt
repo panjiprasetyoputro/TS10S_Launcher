@@ -19,7 +19,14 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "launcher_prefs")
 
-enum class DashboardMode { ENTHUSIAST, MINIMALIST }
+enum class DashboardMode { ENTHUSIAST, MINIMALIST, SWISS_BENTO }
+enum class BentoPalette(val displayName: String, val swatchHex: Long) {
+    CLASSIC_SWISS("Classic Swiss", 0xFFFFE026),
+    BRAUN_INDUSTRIAL("Braun", 0xFFF05A22),
+    NIGHT_AMBER("Night Amber", 0xFFF5A623),
+    SUZUKI_PEARL("Suzuki Pearl", 0xFFD9262E),
+    PASTEL_NORDIC("Pastel Nordic", 0xFFF4E185),
+}
 enum class DockPosition { LEFT, RIGHT, BOTTOM }
 enum class DockIconStyle { MONOCHROME, COLORED_FRAME }
 enum class SpeedUnit(val label: String) { KMH("km/h"), MPH("mph") }
@@ -34,6 +41,7 @@ enum class AccentColorPreset(val displayName: String, val hex: Long) {
 
 data class LauncherPreferences(
     val dashboardMode: DashboardMode = DashboardMode.ENTHUSIAST,
+    val bentoPalette: BentoPalette = BentoPalette.BRAUN_INDUSTRIAL,
     val dockPosition: DockPosition = DockPosition.RIGHT,
     val dockIconStyle: DockIconStyle = DockIconStyle.MONOCHROME,
     val speedUnit: SpeedUnit = SpeedUnit.KMH,
@@ -71,6 +79,7 @@ class LauncherPreferencesRepository(private val context: Context) {
 
     private object Keys {
         val DASHBOARD_MODE = stringPreferencesKey("dashboard_mode")
+        val BENTO_PALETTE = stringPreferencesKey("bento_palette")
         val DOCK_POSITION = stringPreferencesKey("dock_position")
         val DOCK_ICON_STYLE = stringPreferencesKey("dock_icon_style")
         val SPEED_UNIT = stringPreferencesKey("speed_unit")
@@ -123,6 +132,8 @@ class LauncherPreferencesRepository(private val context: Context) {
         LauncherPreferences(
             dashboardMode = prefs[Keys.DASHBOARD_MODE]?.let { runCatching { DashboardMode.valueOf(it) }.getOrNull() }
                 ?: DashboardMode.ENTHUSIAST,
+            bentoPalette = prefs[Keys.BENTO_PALETTE]?.let { runCatching { BentoPalette.valueOf(it) }.getOrNull() }
+                ?: BentoPalette.BRAUN_INDUSTRIAL,
             dockPosition = prefs[Keys.DOCK_POSITION]?.let { runCatching { DockPosition.valueOf(it) }.getOrNull() }
                 ?: DockPosition.RIGHT,
             dockIconStyle = prefs[Keys.DOCK_ICON_STYLE]?.let { runCatching { DockIconStyle.valueOf(it) }.getOrNull() }
@@ -160,6 +171,10 @@ class LauncherPreferencesRepository(private val context: Context) {
 
     suspend fun setDashboardMode(mode: DashboardMode) {
         context.dataStore.edit { it[Keys.DASHBOARD_MODE] = mode.name }
+    }
+
+    suspend fun setBentoPalette(palette: BentoPalette) {
+        context.dataStore.edit { it[Keys.BENTO_PALETTE] = palette.name }
     }
 
     suspend fun setDockPosition(position: DockPosition) {
@@ -300,6 +315,7 @@ class LauncherPreferencesRepository(private val context: Context) {
     suspend fun applyImportedPreferences(imported: LauncherPreferences) {
         context.dataStore.edit { prefs ->
             prefs[Keys.DASHBOARD_MODE] = imported.dashboardMode.name
+            prefs[Keys.BENTO_PALETTE] = imported.bentoPalette.name
             prefs[Keys.DOCK_POSITION] = imported.dockPosition.name
             prefs[Keys.DOCK_ICON_STYLE] = imported.dockIconStyle.name
             prefs[Keys.SPEED_UNIT] = imported.speedUnit.name
@@ -374,6 +390,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             val obj = JSONObject()
             obj.put("version", 1)
             obj.put("dashboardMode", prefs.dashboardMode.name)
+            obj.put("bentoPalette", prefs.bentoPalette.name)
             obj.put("dockPosition", prefs.dockPosition.name)
             obj.put("dockIconStyle", prefs.dockIconStyle.name)
             obj.put("speedUnit", prefs.speedUnit.name)
@@ -449,6 +466,7 @@ class LauncherPreferencesRepository(private val context: Context) {
                 }
                 LauncherPreferences(
                     dashboardMode = runCatching { DashboardMode.valueOf(obj.optString("dashboardMode")) }.getOrDefault(DashboardMode.ENTHUSIAST),
+                    bentoPalette = runCatching { BentoPalette.valueOf(obj.optString("bentoPalette")) }.getOrDefault(BentoPalette.BRAUN_INDUSTRIAL),
                     dockPosition = runCatching { DockPosition.valueOf(obj.optString("dockPosition")) }.getOrDefault(DockPosition.RIGHT),
                     dockIconStyle = runCatching { DockIconStyle.valueOf(obj.optString("dockIconStyle")) }.getOrDefault(DockIconStyle.MONOCHROME),
                     speedUnit = runCatching { SpeedUnit.valueOf(obj.optString("speedUnit")) }.getOrDefault(SpeedUnit.KMH),
