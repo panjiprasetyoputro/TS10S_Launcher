@@ -2,8 +2,10 @@ package com.panji.headunitlauncher.media
 
 import android.app.Notification
 import android.graphics.Bitmap
+import android.graphics.drawable.Icon
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.util.Log
 import androidx.core.graphics.drawable.toBitmap
 import com.panji.headunitlauncher.data.navigation.DriverNotificationRepository
 import com.panji.headunitlauncher.data.navigation.NavigationStateRepository
@@ -14,62 +16,78 @@ import com.panji.headunitlauncher.data.navigation.NavigationStateRepository
  */
 class HeadunitNotificationListenerService : NotificationListenerService() {
 
+    private val iconCacheLock = Any()
     private var lastIconKey: String? = null
     private var lastIconBitmap: Bitmap? = null
 
     override fun onListenerConnected() {
         super.onListenerConnected()
         runCatching {
-            val active = activeNotifications ?: return
+            val active = activeNotifications ?: return@runCatching
             val navNotif = selectBestNavigationNotification(active)
             if (navNotif != null) {
                 pushNavNotification(navNotif)
             } else {
-                lastIconKey = null
-                lastIconBitmap = null
+                clearIconCache()
                 NavigationStateRepository.clear()
             }
+        }.onFailure { error ->
+            Log.w(TAG, "Failed to sync active notifications", error)
         }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         sbn ?: return
-        if ((sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
-        if (!isNavPackage(sbn.packageName)) {
-            if (!sbn.isOngoing) {
-                val extras = sbn.notification.extras
-                val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
-                val text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()
-                DriverNotificationRepository.onNotificationPosted(sbn.packageName, title, text)
+        runCatching {
+            if ((sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return@runCatching
+            if (!isNavPackage(sbn.packageName)) {
+                if (!sbn.isOngoing) {
+                    val extras = sbn.notification.extras
+                    val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+                    val text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+                    DriverNotificationRepository.onNotificationPosted(sbn.packageName, title, text)
+                }
+                return@runCatching
             }
-            return
+
+            val best = runCatching {
+                activeNotifications?.let { list ->
+                    selectBestNavigationNotification(list.filter { it.packageName == sbn.packageName }.toTypedArray())
+                }
+            }.getOrNull() ?: sbn
+
+            pushNavNotification(best)
+        }.onFailure { error ->
+            Log.w(TAG, "Failed to process posted notification from ${sbn.packageName}", error)
         }
-
-        val best = runCatching {
-            activeNotifications?.let { list ->
-                selectBestNavigationNotification(list.filter { it.packageName == sbn.packageName }.toTypedArray())
-            }
-        }.getOrNull() ?: sbn
-
-        pushNavNotification(best)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         sbn ?: return
-        if (isNavPackage(sbn.packageName)) {
-            val stillActive = runCatching {
-                activeNotifications?.let { list ->
-                    selectBestNavigationNotification(list.filter { it.packageName == sbn.packageName }.toTypedArray())
-                }
-            }.getOrNull()
+        runCatching {
+            if (isNavPackage(sbn.packageName)) {
+                val stillActive = runCatching {
+                    activeNotifications?.let { list ->
+                        selectBestNavigationNotification(list.filter { it.packageName == sbn.packageName }.toTypedArray())
+                    }
+                }.getOrNull()
 
-            if (stillActive != null) {
-                pushNavNotification(stillActive)
-            } else {
-                lastIconKey = null
-                lastIconBitmap = null
-                NavigationStateRepository.clearIfPackageMatches(sbn.packageName)
+                if (stillActive != null) {
+                    pushNavNotification(stillActive)
+                } else {
+                    clearIconCache()
+                    NavigationStateRepository.clearIfPackageMatches(sbn.packageName)
+                }
             }
+        }.onFailure { error ->
+            Log.w(TAG, "Failed to process removed notification from ${sbn.packageName}", error)
+        }
+    }
+
+    private fun clearIconCache() {
+        synchronized(iconCacheLock) {
+            lastIconKey = null
+            lastIconBitmap = null
         }
     }
 
@@ -78,7 +96,16 @@ class HeadunitNotificationListenerService : NotificationListenerService() {
         val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
         val text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()
         val subText = extras?.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
-        val iconBitmap = extractManeuverBitmap(sbn.packageName, sbn.notification, title)
+        val parsed = NavigationStateRepository.parseNavigationNotification(
+            packageName = sbn.packageName,
+            category = sbn.notification.category,
+            isOngoing = sbn.isOngoing,
+            title = title,
+            text = text,
+            subText = subText,
+        ) ?: return
+
+        val iconBitmap = extractManeuverBitmap(sbn.packageName, sbn.notification, parsed.instruction)
 
         NavigationStateRepository.updateFromNotification(
             packageName = sbn.packageName,
@@ -92,18 +119,40 @@ class HeadunitNotificationListenerService : NotificationListenerService() {
     }
 
     private fun extractManeuverBitmap(packageName: String, notification: Notification, title: String?): Bitmap? {
-        val iconObj = notification.getLargeIcon() ?: notification.smallIcon
-        val key = "$packageName|${iconObj?.type}|${iconObj?.resId}|${title.orEmpty()}"
-        if (key == lastIconKey && lastIconBitmap != null) {
-            return lastIconBitmap
+        val largeIcon = notification.getLargeIcon()
+        val iconObj = largeIcon ?: notification.smallIcon
+        val key = buildResourceIconCacheKey(
+            packageName = packageName,
+            iconType = iconObj?.type,
+            resPackageProvider = { iconObj?.resPackage },
+            resIdProvider = { iconObj?.resId },
+            title = title,
+        )
+        synchronized(iconCacheLock) {
+            val cached = lastIconBitmap
+            if (key != null && key == lastIconKey && cached != null && !cached.isRecycled) {
+                return cached
+            }
         }
         val bitmap = runCatching {
-            val large = notification.getLargeIcon()?.loadDrawable(this)?.toBitmap(128, 128)
-            large ?: notification.smallIcon?.loadDrawable(this)?.toBitmap(96, 96)
+            val large = largeIcon?.loadDrawable(this)?.toBitmap(128, 128, Bitmap.Config.ARGB_8888)
+            large ?: notification.smallIcon?.loadDrawable(this)?.toBitmap(96, 96, Bitmap.Config.ARGB_8888)
         }.getOrNull()
-        lastIconKey = key
-        lastIconBitmap = bitmap
-        return bitmap
+        synchronized(iconCacheLock) {
+            val cached = lastIconBitmap
+            if (
+                key == null &&
+                bitmap != null &&
+                cached != null &&
+                !cached.isRecycled &&
+                runCatching { cached.sameAs(bitmap) }.getOrDefault(false)
+            ) {
+                return cached
+            }
+            lastIconKey = key
+            lastIconBitmap = bitmap
+            return bitmap
+        }
     }
 
     private fun isNavPackage(packageName: String): Boolean =
@@ -127,5 +176,22 @@ class HeadunitNotificationListenerService : NotificationListenerService() {
                     !title.contains("download", ignoreCase = true) &&
                     !title.contains("mengunduh", ignoreCase = true)
             }
+    }
+
+    companion object {
+        private const val TAG = "HeadunitNotifListener"
+
+        internal fun buildResourceIconCacheKey(
+            packageName: String,
+            iconType: Int?,
+            resPackageProvider: () -> String?,
+            resIdProvider: () -> Int?,
+            title: String?,
+        ): String? {
+            if (iconType != Icon.TYPE_RESOURCE) return null
+            val resPackage = runCatching { resPackageProvider() }.getOrNull().orEmpty()
+            val resId = runCatching { resIdProvider() }.getOrNull() ?: return null
+            return "$packageName|$iconType|$resPackage|$resId|${title.orEmpty()}"
+        }
     }
 }
