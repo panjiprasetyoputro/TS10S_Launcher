@@ -74,13 +74,15 @@ jobs:
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
+          ls -la
           APK_FILE="Topway_Mini_Launcher-${TAG}.apk"
-          if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" "${APK_FILE}" --clobber
+          if gh release view "${TAG}" -R "${GH_REPO}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${APK_FILE}" -R "${GH_REPO}" --clobber
           else
-            gh release create "${TAG}" "${APK_FILE}" \
+            gh release create "${TAG}" "${APK_FILE}" -R "${GH_REPO}" \
               --title "Topway Mini Launcher ${TAG}" \
               --generate-notes
           fi
