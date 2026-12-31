@@ -2,6 +2,16 @@
 
 All notable changes to **Topway Mini Launcher** (formerly **TS10S Auto Launcher**) are documented in this file.
 
+## [v1.3.1] - 2026-12-31
+
+### Fixed
+- **Maps Direction Mode Crash & Flicker** (`HeadunitNotificationListenerService`): Fixed uncaught `IllegalStateException` caused by calling `Icon.getResId()` on non-resource navigation icons (e.g., Google Maps `Icon.TYPE_BITMAP` turn-by-turn arrows). Resource keys (`resPackage`/`resId`) are now only read for `Icon.TYPE_RESOURCE`, bitmap icons are decoded safely as `ARGB_8888` with `sameAs(...)` reuse, icon cache access is synchronized, navigation payloads are validated before decoding icons, and `onNotificationPosted` / `onNotificationRemoved` guard against unexpected notification exceptions.
+- **Recycled Maneuver Icon Guard** (`DashboardScreen`): Checks `!maneuverIcon.isRecycled` before calling `asImageBitmap()` in `ActiveNavigationPanel`.
+
+### Added
+- **Regression Unit Tests** (`HeadunitNotificationListenerServiceTest`): Verifies `resId` and `resPackage` are never accessed for non-resource icon types and handles resource lookup errors safely.
+- **GitHub Actions APK CI** (`.github/workflows/build-apk.yml`): Automatically runs `./gradlew testDebugUnitTest assembleRelease` and uploads the release APK artifact.
+
 ## [v1.3.0] - 2026-12-25
 
 ### Added

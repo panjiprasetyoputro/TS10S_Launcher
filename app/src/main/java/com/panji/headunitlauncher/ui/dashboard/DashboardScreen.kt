@@ -1194,9 +1194,10 @@ private fun ActiveNavigationPanel(
                     .border(0.75.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(HeadunitRadii.medium)),
                 contentAlignment = Alignment.Center,
             ) {
-                if (navigation.maneuverIcon != null) {
-                    val maneuverBitmap = remember(navigation.maneuverIcon) {
-                        navigation.maneuverIcon.asImageBitmap()
+                val maneuverIcon = navigation.maneuverIcon
+                if (maneuverIcon != null && !maneuverIcon.isRecycled) {
+                    val maneuverBitmap = remember(maneuverIcon) {
+                        maneuverIcon.asImageBitmap()
                     }
                     Image(
                         bitmap = maneuverBitmap,
