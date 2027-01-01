@@ -95,7 +95,7 @@ flowchart TB
 
 ### Project Structure
 ```text
-├── CHANGELOG.md                               # Release history (v1.0.0 – v1.4.0)
+├── CHANGELOG.md                               # Release history (v1.0.0 – v1.4.1)
 ├── DESIGN.md                                  # Design direction, dials (ENERGY/RHYTHM/MOTION), color & radii specs
 ├── anti-slop/audit-001-2026-12-06.md          # UI accessibility & quality audit report
 ├── app/src/main/
@@ -148,7 +148,7 @@ flowchart TB
 ```
 
 ### 2. Build Debug / Release APK
-Prebuilt signed Release APK is available at [`releases/Topway_Mini_Launcher-v1.4.0.apk`](releases/Topway_Mini_Launcher-v1.4.0.apk) (or via [GitHub Releases](https://github.com/panjiprasetyoputro/TS10S_Launcher/releases/tag/v1.4.0) / GitHub Actions).
+Prebuilt signed Release APK is available at [`releases/Topway_Mini_Launcher-v1.4.1.apk`](releases/Topway_Mini_Launcher-v1.4.1.apk) (or via [GitHub Releases](https://github.com/panjiprasetyoputro/TS10S_Launcher/releases/tag/v1.4.1) / GitHub Actions).
 
 ```bash
 ./gradlew assembleRelease
@@ -158,7 +158,7 @@ Prebuilt signed Release APK is available at [`releases/Topway_Mini_Launcher-v1.4
 ### 3. Install to Topway TS10S via ADB
 For Wireless ADB, `--no-streaming` is recommended for reliability:
 ```bash
-adb install --no-streaming -r -g releases/Topway_Mini_Launcher-v1.4.0.apk
+adb install --no-streaming -r -g releases/Topway_Mini_Launcher-v1.4.1.apk
 ```
 
 ### 4. Post-Install Setup on Head Unit

@@ -2,6 +2,20 @@
 
 All notable changes to **Topway Mini Launcher** (formerly **TS10S Auto Launcher**) are documented in this file.
 
+## [v1.4.1] - 2027-01-01
+
+### Added
+- **Independent Maintenance Distance Offsets** (`LauncherPreferencesRepository`, `HeadunitViewModel`, `SettingsScreen`, `DashboardScreen`, `SwissBentoDashboard`): All 4 Ertiga maintenance items (**Oli Mesin**, **Servis Berkala**, **Rotasi Ban**, **Filter AC**) now store independent Trip B baseline offsets (`*_baseline_trip_b_km`, default `0f` for backward compatibility) with JSON backup/restore support, per-item **`Atur km`** manual distance dialog (`0..999.999 km` + `0 km (Baru ganti)` shortcut), per-item **`Reset`**, and automatic baseline re-anchoring whenever **`Reset Trip B`** is pressed.
+- **Unit Tests** (`LauncherSafetyAndPrefsTest`): Added coverage for manual maintenance offsets, Trip B reset re-anchoring, single-item reset, disabled interval handling, non-finite sanitization, and `WeatherState.hasRainAlert`.
+
+### Changed
+- **Quick Dock Settings Label** (`QuickDock`): Shortened `"Launcher"` to **`"Atur"`** across vertical and horizontal docks to prevent text truncation on `1280 × 720` screens.
+- **Rain Alert Threshold** (`WeatherRepository`): `hasRainAlert` now activates on `DRIZZLE`, `RAIN`, `STORM`, or precipitation probability `>= 60%` (tinting the `Cuaca` card rain-blue and showing the header indicator dot).
+- **Suzuki Ertiga Clean Cutout** (`DashboardScreen`, `SwissBentoDashboard`): Removed the radial ground shadow oval beneath `ertiga_2024_white.png` across **Enthusiast**, **Minimalist**, and **Swiss Bento** modes.
+
+### Fixed
+- **Bento Palette Swatch Contrast** (`SettingsScreen`): Updated swatch preview dots for **Night Amber** (amber, teal, cream, obsidian) and **Suzuki Pearl** (pearl white, red, sky blue, slate) with crisper borders so every preset is clearly distinguishable on Dark Mode backgrounds.
+
 ## [v1.4.0] - 2026-12-31
 
 ### Added

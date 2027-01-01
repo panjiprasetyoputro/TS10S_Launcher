@@ -104,6 +104,7 @@ import com.panji.headunitlauncher.R
 import com.panji.headunitlauncher.data.media.MediaUiState
 import com.panji.headunitlauncher.data.navigation.NavigationUiState
 import com.panji.headunitlauncher.data.prefs.DashboardMode
+import com.panji.headunitlauncher.data.prefs.LauncherPreferencesRepository
 import com.panji.headunitlauncher.data.prefs.SpeedUnit
 import com.panji.headunitlauncher.data.telemetry.GpsStatus
 import com.panji.headunitlauncher.data.telemetry.GpsTelemetryRepository
@@ -911,6 +912,7 @@ private fun EnthusiastDashboardContent(
                     speedWarningKmh = uiState.preferences.speedWarningKmh,
                     speedOffsetKmh = uiState.preferences.speedOffsetKmh,
                     serviceIntervalKm = uiState.preferences.serviceIntervalKm,
+                    serviceBaselineTripBKm = uiState.preferences.serviceBaselineTripBKm,
                     isNightDimmed = uiState.isNightDimmed,
                     onResetTrip = onResetTrip,
                     onResetTripB = onResetTripB,
@@ -1026,21 +1028,6 @@ private fun MinimalistDashboardContent(
                             .padding(end = 16.dp, bottom = 14.dp)
                             .alpha(if (uiState.isNightDimmed) 0.20f else 1f),
                     ) {
-                        val shadowColor = if (colors.isDark) Color.Black.copy(alpha = 0.55f) else Color(0xFF1E293B).copy(alpha = 0.34f)
-                        Canvas(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(42.dp)
-                                .align(Alignment.BottomCenter),
-                        ) {
-                            drawOval(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(shadowColor, Color.Transparent),
-                                    center = Offset(size.width * 0.5f, size.height * 0.55f),
-                                    radius = size.width * 0.50f,
-                                ),
-                            )
-                        }
                         Image(
                             painter = painterResource(id = R.drawable.ertiga_2024_white),
                             contentDescription = "Suzuki Ertiga 2024 Putih",
@@ -1328,6 +1315,7 @@ private fun SpeedometerCockpitCard(
     speedWarningKmh: Int,
     speedOffsetKmh: Int = 0,
     serviceIntervalKm: Int,
+    serviceBaselineTripBKm: Float = 0f,
     isNightDimmed: Boolean,
     onResetTrip: () -> Unit,
     onResetTripB: () -> Unit,
@@ -1455,21 +1443,6 @@ private fun SpeedometerCockpitCard(
                     .padding(bottom = 6.dp)
                     .alpha(if (isNightDimmed) 0.14f else 1f),
             ) {
-                val shadowColor = if (colors.isDark) Color.Black.copy(alpha = 0.42f) else Color(0xFF1E293B).copy(alpha = 0.30f)
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(28.dp)
-                        .align(Alignment.BottomCenter),
-                ) {
-                    drawOval(
-                        brush = Brush.radialGradient(
-                            colors = listOf(shadowColor, Color.Transparent),
-                            center = Offset(size.width * 0.5f, size.height * 0.55f),
-                            radius = size.width * 0.48f,
-                        ),
-                    )
-                }
                 Image(
                     painter = painterResource(id = R.drawable.ertiga_2024_white),
                     contentDescription = "Suzuki Ertiga 2024 Putih",
@@ -1543,7 +1516,12 @@ private fun SpeedometerCockpitCard(
         val tripMax = if (showTripB) telemetry.tripBMaxSpeedKmh else telemetry.maxSpeedKmh
         val adjustedTripMax = GpsTelemetryRepository.applySpeedOffset(tripMax, speedOffsetKmh)
         val tripBKm = telemetry.tripBDistanceMeters / 1000f
-        val serviceDueSoon = serviceIntervalKm > 0 && (serviceIntervalKm - tripBKm) <= 500f
+        val serviceRemainingKm = LauncherPreferencesRepository.remainingKm(
+            intervalKm = serviceIntervalKm,
+            currentTripBKm = tripBKm,
+            baselineTripBKm = serviceBaselineTripBKm,
+        )
+        val serviceDueSoon = serviceRemainingKm != null && serviceRemainingKm <= 500f
 
         Row(
             modifier = Modifier

@@ -52,7 +52,12 @@ data class WeatherState(
     val isAvailable: Boolean = false,
 ) {
     val hasRainAlert: Boolean
-        get() = isAvailable && (condition == WeatherCondition.STORM || (rainChancePercent ?: 0) >= 70)
+        get() = isAvailable && (
+            condition == WeatherCondition.STORM ||
+                condition == WeatherCondition.RAIN ||
+                condition == WeatherCondition.DRIZZLE ||
+                (rainChancePercent ?: 0) >= 60
+            )
 }
 
 data class WeatherInfo(

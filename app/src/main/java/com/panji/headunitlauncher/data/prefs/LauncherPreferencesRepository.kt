@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -38,6 +39,12 @@ enum class AccentColorPreset(val displayName: String, val hex: Long) {
     CRIMSON_RED("Crimson Red", 0xFFFF0048),
     PURE_WHITE("Pure White", 0xFFFFFFFF),
 }
+enum class MaintenanceItem(val label: String) {
+    OIL("Oli Mesin"),
+    SERVICE("Servis Berkala"),
+    TIRE("Rotasi Ban"),
+    AC_FILTER("Filter AC"),
+}
 
 data class LauncherPreferences(
     val dashboardMode: DashboardMode = DashboardMode.ENTHUSIAST,
@@ -64,6 +71,10 @@ data class LauncherPreferences(
     val oilIntervalKm: Int = 5000,
     val tireIntervalKm: Int = 10000,
     val acFilterIntervalKm: Int = 10000,
+    val serviceBaselineTripBKm: Float = 0f,
+    val oilBaselineTripBKm: Float = 0f,
+    val tireBaselineTripBKm: Float = 0f,
+    val acFilterBaselineTripBKm: Float = 0f,
     val taxDueDateMillis: Long = 0L,
     val insuranceDueDateMillis: Long = 0L,
     val notifBannerEnabled: Boolean = false,
@@ -97,6 +108,17 @@ class LauncherPreferencesRepository(private val context: Context) {
         val OIL_INTERVAL_KM = intPreferencesKey("oil_interval_km")
         val TIRE_INTERVAL_KM = intPreferencesKey("tire_interval_km")
         val AC_FILTER_INTERVAL_KM = intPreferencesKey("ac_filter_interval_km")
+        val SERVICE_BASELINE_TRIP_B_KM = floatPreferencesKey("service_baseline_trip_b_km")
+        val OIL_BASELINE_TRIP_B_KM = floatPreferencesKey("oil_baseline_trip_b_km")
+        val TIRE_BASELINE_TRIP_B_KM = floatPreferencesKey("tire_baseline_trip_b_km")
+        val AC_FILTER_BASELINE_TRIP_B_KM = floatPreferencesKey("ac_filter_baseline_trip_b_km")
+
+        fun maintenanceBaselineKey(item: MaintenanceItem) = when (item) {
+            MaintenanceItem.OIL -> OIL_BASELINE_TRIP_B_KM
+            MaintenanceItem.SERVICE -> SERVICE_BASELINE_TRIP_B_KM
+            MaintenanceItem.TIRE -> TIRE_BASELINE_TRIP_B_KM
+            MaintenanceItem.AC_FILTER -> AC_FILTER_BASELINE_TRIP_B_KM
+        }
         val TAX_DUE_DATE_MS = longPreferencesKey("tax_due_date_ms")
         val INSURANCE_DUE_DATE_MS = longPreferencesKey("insurance_due_date_ms")
         val NOTIF_BANNER_ENABLED = booleanPreferencesKey("notif_banner_enabled")
@@ -157,6 +179,10 @@ class LauncherPreferencesRepository(private val context: Context) {
             oilIntervalKm = prefs[Keys.OIL_INTERVAL_KM] ?: 5000,
             tireIntervalKm = prefs[Keys.TIRE_INTERVAL_KM] ?: 10000,
             acFilterIntervalKm = prefs[Keys.AC_FILTER_INTERVAL_KM] ?: 10000,
+            serviceBaselineTripBKm = sanitizeBaseline(prefs[Keys.SERVICE_BASELINE_TRIP_B_KM] ?: 0f),
+            oilBaselineTripBKm = sanitizeBaseline(prefs[Keys.OIL_BASELINE_TRIP_B_KM] ?: 0f),
+            tireBaselineTripBKm = sanitizeBaseline(prefs[Keys.TIRE_BASELINE_TRIP_B_KM] ?: 0f),
+            acFilterBaselineTripBKm = sanitizeBaseline(prefs[Keys.AC_FILTER_BASELINE_TRIP_B_KM] ?: 0f),
             taxDueDateMillis = prefs[Keys.TAX_DUE_DATE_MS] ?: 0L,
             insuranceDueDateMillis = prefs[Keys.INSURANCE_DUE_DATE_MS] ?: 0L,
             notifBannerEnabled = prefs[Keys.NOTIF_BANNER_ENABLED] ?: false,
@@ -286,6 +312,20 @@ class LauncherPreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.AC_FILTER_INTERVAL_KM] = km.coerceAtLeast(0) }
     }
 
+    suspend fun setMaintenanceBaselineKm(item: MaintenanceItem, baselineTripBKm: Float) {
+        context.dataStore.edit { it[Keys.maintenanceBaselineKey(item)] = sanitizeBaseline(baselineTripBKm) }
+    }
+
+    suspend fun reanchorMaintenanceOnTripBReset(previousTripBKm: Float) {
+        context.dataStore.edit { prefs ->
+            for (item in MaintenanceItem.entries) {
+                val key = Keys.maintenanceBaselineKey(item)
+                val oldBaseline = sanitizeBaseline(prefs[key] ?: 0f)
+                prefs[key] = reanchorBaselineOnTripBReset(previousTripBKm, oldBaseline)
+            }
+        }
+    }
+
     suspend fun setTaxDueDateMillis(millis: Long) {
         context.dataStore.edit { it[Keys.TAX_DUE_DATE_MS] = millis.coerceAtLeast(0L) }
     }
@@ -333,6 +373,10 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs[Keys.OIL_INTERVAL_KM] = imported.oilIntervalKm.coerceAtLeast(0)
             prefs[Keys.TIRE_INTERVAL_KM] = imported.tireIntervalKm.coerceAtLeast(0)
             prefs[Keys.AC_FILTER_INTERVAL_KM] = imported.acFilterIntervalKm.coerceAtLeast(0)
+            prefs[Keys.SERVICE_BASELINE_TRIP_B_KM] = sanitizeBaseline(imported.serviceBaselineTripBKm)
+            prefs[Keys.OIL_BASELINE_TRIP_B_KM] = sanitizeBaseline(imported.oilBaselineTripBKm)
+            prefs[Keys.TIRE_BASELINE_TRIP_B_KM] = sanitizeBaseline(imported.tireBaselineTripBKm)
+            prefs[Keys.AC_FILTER_BASELINE_TRIP_B_KM] = sanitizeBaseline(imported.acFilterBaselineTripBKm)
             prefs[Keys.TAX_DUE_DATE_MS] = imported.taxDueDateMillis.coerceAtLeast(0L)
             prefs[Keys.INSURANCE_DUE_DATE_MS] = imported.insuranceDueDateMillis.coerceAtLeast(0L)
             prefs[Keys.NOTIF_BANNER_ENABLED] = imported.notifBannerEnabled
@@ -370,6 +414,26 @@ class LauncherPreferencesRepository(private val context: Context) {
     }
 
     companion object {
+        private fun sanitizeBaseline(value: Float): Float = if (value.isFinite()) value else 0f
+
+        fun drivenKmSince(currentTripBKm: Float, baselineTripBKm: Float): Float {
+            val safeTripB = if (currentTripBKm.isFinite()) currentTripBKm.coerceAtLeast(0f) else 0f
+            val safeBaseline = sanitizeBaseline(baselineTripBKm)
+            return (safeTripB - safeBaseline).coerceAtLeast(0f)
+        }
+
+        fun remainingKm(intervalKm: Int, currentTripBKm: Float, baselineTripBKm: Float): Float? =
+            if (intervalKm > 0) (intervalKm - drivenKmSince(currentTripBKm, baselineTripBKm)).coerceAtLeast(0f) else null
+
+        fun baselineForDrivenKm(currentTripBKm: Float, drivenKm: Float): Float {
+            val safeTripB = if (currentTripBKm.isFinite()) currentTripBKm.coerceAtLeast(0f) else 0f
+            val safeDriven = if (drivenKm.isFinite()) drivenKm.coerceAtLeast(0f) else 0f
+            return safeTripB - safeDriven
+        }
+
+        fun reanchorBaselineOnTripBReset(oldTripBKm: Float, oldBaselineTripBKm: Float): Float =
+            -drivenKmSince(oldTripBKm, oldBaselineTripBKm)
+
         internal fun serializeCandidateTarget(target: CandidateTarget): String =
             if (target.activityClassName.isNullOrBlank()) {
                 target.packageName
@@ -413,6 +477,10 @@ class LauncherPreferencesRepository(private val context: Context) {
             obj.put("oilIntervalKm", prefs.oilIntervalKm)
             obj.put("tireIntervalKm", prefs.tireIntervalKm)
             obj.put("acFilterIntervalKm", prefs.acFilterIntervalKm)
+            obj.put("serviceBaselineTripBKm", sanitizeBaseline(prefs.serviceBaselineTripBKm).toDouble())
+            obj.put("oilBaselineTripBKm", sanitizeBaseline(prefs.oilBaselineTripBKm).toDouble())
+            obj.put("tireBaselineTripBKm", sanitizeBaseline(prefs.tireBaselineTripBKm).toDouble())
+            obj.put("acFilterBaselineTripBKm", sanitizeBaseline(prefs.acFilterBaselineTripBKm).toDouble())
             obj.put("taxDueDateMillis", prefs.taxDueDateMillis)
             obj.put("insuranceDueDateMillis", prefs.insuranceDueDateMillis)
             obj.put("notifBannerEnabled", prefs.notifBannerEnabled)
@@ -485,6 +553,10 @@ class LauncherPreferencesRepository(private val context: Context) {
                     oilIntervalKm = obj.optInt("oilIntervalKm", 5000).coerceAtLeast(0),
                     tireIntervalKm = obj.optInt("tireIntervalKm", 10000).coerceAtLeast(0),
                     acFilterIntervalKm = obj.optInt("acFilterIntervalKm", 10000).coerceAtLeast(0),
+                    serviceBaselineTripBKm = sanitizeBaseline(obj.optDouble("serviceBaselineTripBKm", 0.0).toFloat()),
+                    oilBaselineTripBKm = sanitizeBaseline(obj.optDouble("oilBaselineTripBKm", 0.0).toFloat()),
+                    tireBaselineTripBKm = sanitizeBaseline(obj.optDouble("tireBaselineTripBKm", 0.0).toFloat()),
+                    acFilterBaselineTripBKm = sanitizeBaseline(obj.optDouble("acFilterBaselineTripBKm", 0.0).toFloat()),
                     taxDueDateMillis = obj.optLong("taxDueDateMillis", 0L).coerceAtLeast(0L),
                     insuranceDueDateMillis = obj.optLong("insuranceDueDateMillis", 0L).coerceAtLeast(0L),
                     notifBannerEnabled = obj.optBoolean("notifBannerEnabled", false),

@@ -24,6 +24,7 @@ import com.panji.headunitlauncher.data.prefs.DockIconStyle
 import com.panji.headunitlauncher.data.prefs.DockPosition
 import com.panji.headunitlauncher.data.prefs.LauncherPreferences
 import com.panji.headunitlauncher.data.prefs.LauncherPreferencesRepository
+import com.panji.headunitlauncher.data.prefs.MaintenanceItem
 import com.panji.headunitlauncher.data.prefs.SpeedUnit
 import com.panji.headunitlauncher.data.prefs.ThemeMode
 import com.panji.headunitlauncher.data.telemetry.GpsTelemetryRepository
@@ -265,7 +266,13 @@ class HeadunitViewModel(
     fun refreshWeather() = weatherRepository.forceRefresh()
 
     fun resetTrip() = gpsTelemetryRepository.resetTrip()
-    fun resetTripB() = gpsTelemetryRepository.resetTripB()
+    fun resetTripB() {
+        val previousTripBKm = uiState.value.telemetry.tripBDistanceMeters / 1000f
+        gpsTelemetryRepository.resetTripB()
+        viewModelScope.launch {
+            preferencesRepository.reanchorMaintenanceOnTripBReset(previousTripBKm)
+        }
+    }
     fun clearTripLog() = gpsTelemetryRepository.clearTripLog()
     fun dismissDriverBanner() = DriverNotificationRepository.dismiss()
 
@@ -430,6 +437,16 @@ class HeadunitViewModel(
 
     fun setAcFilterIntervalKm(km: Int) {
         viewModelScope.launch { preferencesRepository.setAcFilterIntervalKm(km) }
+    }
+
+    fun setMaintenanceDrivenKm(item: MaintenanceItem, drivenKm: Float) {
+        val currentTripBKm = uiState.value.telemetry.tripBDistanceMeters / 1000f
+        viewModelScope.launch {
+            preferencesRepository.setMaintenanceBaselineKm(
+                item = item,
+                baselineTripBKm = LauncherPreferencesRepository.baselineForDrivenKm(currentTripBKm, drivenKm),
+            )
+        }
     }
 
     fun setTaxDueDateMillis(millis: Long) {

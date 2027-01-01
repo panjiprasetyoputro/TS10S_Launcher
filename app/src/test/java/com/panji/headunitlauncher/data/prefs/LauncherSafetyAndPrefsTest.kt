@@ -79,4 +79,47 @@ class LauncherSafetyAndPrefsTest {
         }
         assertEquals(5, heroDarkColors.size)
     }
+
+    @Test
+    fun `maintenance baseline math supports manual offset and Trip B reset reanchoring`() {
+        // Default upgrade from v1.4.0 (baseline 0) matches Trip B
+        assertEquals(320f, LauncherPreferencesRepository.drivenKmSince(320f, 0f), 0.001f)
+        assertEquals(4680f, LauncherPreferencesRepository.remainingKm(5000, 320f, 0f) ?: -1f, 0.001f)
+
+        // User sets "sudah jalan 2350 km" when Trip B is only 10 km -> negative baseline
+        val baseline = LauncherPreferencesRepository.baselineForDrivenKm(10f, 2350f)
+        assertEquals(-2340f, baseline, 0.001f)
+        assertEquals(2350f, LauncherPreferencesRepository.drivenKmSince(10f, baseline), 0.001f)
+        assertEquals(2650f, LauncherPreferencesRepository.remainingKm(5000, 10f, baseline) ?: -1f, 0.001f)
+
+        // After driving 15 km more (Trip B = 25 km), driven increases accurately
+        assertEquals(2365f, LauncherPreferencesRepository.drivenKmSince(25f, baseline), 0.001f)
+
+        // Resetting Trip B re-anchors baseline so item progress is preserved
+        val reanchored = LauncherPreferencesRepository.reanchorBaselineOnTripBReset(25f, baseline)
+        assertEquals(-2365f, reanchored, 0.001f)
+        assertEquals(2365f, LauncherPreferencesRepository.drivenKmSince(0f, reanchored), 0.001f)
+        assertEquals(2415f, LauncherPreferencesRepository.drivenKmSince(50f, reanchored), 0.001f)
+
+        // Resetting single item ("Baru ganti") anchors to current Trip B
+        val resetBaseline = LauncherPreferencesRepository.baselineForDrivenKm(50f, 0f)
+        assertEquals(0f, LauncherPreferencesRepository.drivenKmSince(50f, resetBaseline), 0.001f)
+        assertEquals(30f, LauncherPreferencesRepository.drivenKmSince(80f, resetBaseline), 0.001f)
+
+        // Disabled interval returns null; non-finite inputs sanitize safely
+        assertNull(LauncherPreferencesRepository.remainingKm(0, 100f, 0f))
+        assertEquals(0f, LauncherPreferencesRepository.drivenKmSince(Float.NaN, Float.POSITIVE_INFINITY), 0.001f)
+        assertEquals(4, MaintenanceItem.entries.size)
+    }
+
+    @Test
+    fun `weather hasRainAlert triggers for drizzle, rain, storm, or high rain chance`() {
+        val base = com.panji.headunitlauncher.data.weather.WeatherState(isAvailable = true)
+        assertFalse(base.copy(isAvailable = false, condition = com.panji.headunitlauncher.data.weather.WeatherCondition.RAIN).hasRainAlert)
+        assertFalse(base.copy(condition = com.panji.headunitlauncher.data.weather.WeatherCondition.CLOUDY, rainChancePercent = 30).hasRainAlert)
+        assertTrue(base.copy(condition = com.panji.headunitlauncher.data.weather.WeatherCondition.DRIZZLE, rainChancePercent = 20).hasRainAlert)
+        assertTrue(base.copy(condition = com.panji.headunitlauncher.data.weather.WeatherCondition.RAIN, rainChancePercent = 40).hasRainAlert)
+        assertTrue(base.copy(condition = com.panji.headunitlauncher.data.weather.WeatherCondition.STORM, rainChancePercent = 50).hasRainAlert)
+        assertTrue(base.copy(condition = com.panji.headunitlauncher.data.weather.WeatherCondition.CLOUDY, rainChancePercent = 60).hasRainAlert)
+    }
 }

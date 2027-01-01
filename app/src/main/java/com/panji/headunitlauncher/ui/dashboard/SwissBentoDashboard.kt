@@ -72,6 +72,7 @@ import com.panji.headunitlauncher.R
 import com.panji.headunitlauncher.data.media.MediaUiState
 import com.panji.headunitlauncher.data.navigation.NavigationUiState
 import com.panji.headunitlauncher.data.prefs.BentoPalette
+import com.panji.headunitlauncher.data.prefs.LauncherPreferencesRepository
 import com.panji.headunitlauncher.data.prefs.SpeedUnit
 import com.panji.headunitlauncher.data.telemetry.GpsTelemetryRepository
 import com.panji.headunitlauncher.data.telemetry.TelemetryState
@@ -548,6 +549,7 @@ private fun SwissBentoDrivingLayout(
             BentoErtigaCard(
                 telemetry = uiState.telemetry,
                 oilIntervalKm = uiState.preferences.oilIntervalKm,
+                oilBaselineTripBKm = uiState.preferences.oilBaselineTripBKm,
                 taxDueDateMillis = uiState.preferences.taxDueDateMillis,
                 nowMillis = nowMillis,
                 tokens = tokens,
@@ -700,6 +702,7 @@ private fun SwissBentoNavigatingLayout(
             BentoErtigaCard(
                 telemetry = uiState.telemetry,
                 oilIntervalKm = uiState.preferences.oilIntervalKm,
+                oilBaselineTripBKm = uiState.preferences.oilBaselineTripBKm,
                 taxDueDateMillis = uiState.preferences.taxDueDateMillis,
                 nowMillis = nowMillis,
                 tokens = tokens,
@@ -1060,6 +1063,7 @@ private fun BentoCompactTripTile(
 private fun BentoErtigaCard(
     telemetry: TelemetryState,
     oilIntervalKm: Int,
+    oilBaselineTripBKm: Float = 0f,
     taxDueDateMillis: Long,
     nowMillis: Long,
     tokens: BentoPaletteTokens,
@@ -1067,8 +1071,11 @@ private fun BentoErtigaCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val drivenKm = (telemetry.tripBDistanceMeters / 1000f).toInt()
-    val oilRemainingKm = if (oilIntervalKm > 0) (oilIntervalKm - drivenKm).coerceAtLeast(0) else null
+    val oilRemainingKm = LauncherPreferencesRepository.remainingKm(
+        intervalKm = oilIntervalKm,
+        currentTripBKm = telemetry.tripBDistanceMeters / 1000f,
+        baselineTripBKm = oilBaselineTripBKm,
+    )?.toInt()
     val taxDays = if (taxDueDateMillis > 0L) ((taxDueDateMillis - nowMillis) / 86_400_000L).toInt() else null
 
     val oilUrgent = oilRemainingKm != null && oilRemainingKm <= 500
@@ -1153,20 +1160,6 @@ private fun BentoErtigaCard(
                 .fillMaxHeight(),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth(0.92f)
-                    .height(18.dp)
-                    .align(Alignment.BottomCenter),
-            ) {
-                drawOval(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color.Black.copy(alpha = 0.28f), Color.Transparent),
-                        center = Offset(size.width * 0.5f, size.height * 0.6f),
-                        radius = size.width * 0.5f,
-                    ),
-                )
-            }
             Image(
                 painter = painterResource(id = R.drawable.ertiga_2024_white),
                 contentDescription = "Suzuki Ertiga 2024 Putih",

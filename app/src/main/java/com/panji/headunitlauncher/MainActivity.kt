@@ -195,6 +195,7 @@ class MainActivity : ComponentActivity() {
                                 onSetOilIntervalKm = viewModel::setOilIntervalKm,
                                 onSetTireIntervalKm = viewModel::setTireIntervalKm,
                                 onSetAcFilterIntervalKm = viewModel::setAcFilterIntervalKm,
+                                onSetMaintenanceDrivenKm = viewModel::setMaintenanceDrivenKm,
                                 onSetTaxDueDateMillis = viewModel::setTaxDueDateMillis,
                                 onSetInsuranceDueDateMillis = viewModel::setInsuranceDueDateMillis,
                                 onSetNotifBannerEnabled = viewModel::setNotifBannerEnabled,

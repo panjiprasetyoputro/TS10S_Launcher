@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Check
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -64,6 +66,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected as semanticsSelected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,6 +78,8 @@ import com.panji.headunitlauncher.data.prefs.BentoPalette
 import com.panji.headunitlauncher.data.prefs.DashboardMode
 import com.panji.headunitlauncher.data.prefs.DockIconStyle
 import com.panji.headunitlauncher.data.prefs.DockPosition
+import com.panji.headunitlauncher.data.prefs.LauncherPreferencesRepository
+import com.panji.headunitlauncher.data.prefs.MaintenanceItem
 import com.panji.headunitlauncher.data.prefs.SpeedUnit
 import com.panji.headunitlauncher.data.prefs.ThemeMode
 import com.panji.headunitlauncher.data.telemetry.GpsTelemetryRepository
@@ -126,6 +131,7 @@ fun SettingsScreen(
     onSetOilIntervalKm: (Int) -> Unit = {},
     onSetTireIntervalKm: (Int) -> Unit = {},
     onSetAcFilterIntervalKm: (Int) -> Unit = {},
+    onSetMaintenanceDrivenKm: (MaintenanceItem, Float) -> Unit = { _, _ -> },
     onSetTaxDueDateMillis: (Long) -> Unit = {},
     onSetInsuranceDueDateMillis: (Long) -> Unit = {},
     onSetNotifBannerEnabled: (Boolean) -> Unit = {},
@@ -146,6 +152,7 @@ fun SettingsScreen(
     var activeCategory by remember(initialCategory) { mutableStateOf(initialCategory) }
     var editingSlot by remember { mutableStateOf<TopwaySlot?>(null) }
     var showDockAppPicker by remember { mutableStateOf(false) }
+    var editingMaintenanceItem by remember { mutableStateOf<MaintenanceItem?>(null) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -305,18 +312,38 @@ fun SettingsScreen(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
                                             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                listOf(
-                                                    previewTokens.heroBg,
-                                                    previewTokens.driveBg,
-                                                    previewTokens.shortcutBg,
-                                                    previewTokens.mediaBg,
-                                                ).forEach { dotColor ->
+                                                val swatchDots = when (palette) {
+                                                    BentoPalette.NIGHT_AMBER -> listOf(
+                                                        previewTokens.heroInk,
+                                                        previewTokens.driveInk,
+                                                        previewTokens.clockInk,
+                                                        previewTokens.heroBg,
+                                                    )
+                                                    BentoPalette.SUZUKI_PEARL -> listOf(
+                                                        previewTokens.heroBg,
+                                                        previewTokens.heroBarFill,
+                                                        previewTokens.mediaBg,
+                                                        previewTokens.shortcutBg,
+                                                    )
+                                                    else -> listOf(
+                                                        previewTokens.heroBg,
+                                                        previewTokens.driveBg,
+                                                        previewTokens.shortcutBg,
+                                                        previewTokens.mediaBg,
+                                                    )
+                                                }
+                                                val dotBorder = if (colors.isDark) {
+                                                    Color.White.copy(alpha = 0.24f)
+                                                } else {
+                                                    Color.Black.copy(alpha = 0.16f)
+                                                }
+                                                swatchDots.forEach { dotColor ->
                                                     Box(
                                                         modifier = Modifier
                                                             .size(12.dp)
                                                             .clip(CircleShape)
                                                             .background(dotColor)
-                                                            .border(0.5.dp, colors.cardBorder, CircleShape),
+                                                            .border(0.6.dp, dotBorder, CircleShape),
                                                     )
                                                 }
                                             }
@@ -714,49 +741,45 @@ fun SettingsScreen(
                         val tripBKm = uiState.telemetry.tripBDistanceMeters / 1000f
                         val dateFmt = remember { SimpleDateFormat("dd MMM yyyy", Locale.forLanguageTag("id-ID")) }
                         SettingsCard(title = "Perawatan & Pajak Ertiga 2024") {
-                            OptionRow(
-                                label = "Oli Mesin (Trip B)",
-                                options = listOf(
-                                    "Mati" to (uiState.preferences.oilIntervalKm == 0),
-                                    "5.000 km" to (uiState.preferences.oilIntervalKm == 5000),
-                                    "10.000 km" to (uiState.preferences.oilIntervalKm == 10000),
-                                ),
-                                onSelect = { idx ->
-                                    onSetOilIntervalKm(when (idx) { 1 -> 5000; 2 -> 10000; else -> 0 })
-                                },
+                            MaintenanceItemSection(
+                                label = "Oli Mesin",
+                                intervalKm = uiState.preferences.oilIntervalKm,
+                                intervalOptions = listOf(0 to "Mati", 5000 to "5.000 km", 10000 to "10.000 km"),
+                                currentTripBKm = tripBKm,
+                                baselineTripBKm = uiState.preferences.oilBaselineTripBKm,
+                                onSelectInterval = onSetOilIntervalKm,
+                                onEditKm = { editingMaintenanceItem = MaintenanceItem.OIL },
+                                onResetItem = { onSetMaintenanceDrivenKm(MaintenanceItem.OIL, 0f) },
                             )
-                            OptionRow(
-                                label = "Servis Berkala (Trip B)",
-                                options = listOf(
-                                    "Mati" to (uiState.preferences.serviceIntervalKm == 0),
-                                    "5.000 km" to (uiState.preferences.serviceIntervalKm == 5000),
-                                    "10.000 km" to (uiState.preferences.serviceIntervalKm == 10000),
-                                ),
-                                onSelect = { idx ->
-                                    onSetServiceIntervalKm(when (idx) { 1 -> 5000; 2 -> 10000; else -> 0 })
-                                },
+                            MaintenanceItemSection(
+                                label = "Servis Berkala",
+                                intervalKm = uiState.preferences.serviceIntervalKm,
+                                intervalOptions = listOf(0 to "Mati", 5000 to "5.000 km", 10000 to "10.000 km"),
+                                currentTripBKm = tripBKm,
+                                baselineTripBKm = uiState.preferences.serviceBaselineTripBKm,
+                                onSelectInterval = onSetServiceIntervalKm,
+                                onEditKm = { editingMaintenanceItem = MaintenanceItem.SERVICE },
+                                onResetItem = { onSetMaintenanceDrivenKm(MaintenanceItem.SERVICE, 0f) },
                             )
-                            OptionRow(
-                                label = "Rotasi Ban (Trip B)",
-                                options = listOf(
-                                    "Mati" to (uiState.preferences.tireIntervalKm == 0),
-                                    "10.000 km" to (uiState.preferences.tireIntervalKm == 10000),
-                                    "20.000 km" to (uiState.preferences.tireIntervalKm == 20000),
-                                ),
-                                onSelect = { idx ->
-                                    onSetTireIntervalKm(when (idx) { 1 -> 10000; 2 -> 20000; else -> 0 })
-                                },
+                            MaintenanceItemSection(
+                                label = "Rotasi Ban",
+                                intervalKm = uiState.preferences.tireIntervalKm,
+                                intervalOptions = listOf(0 to "Mati", 10000 to "10.000 km", 20000 to "20.000 km"),
+                                currentTripBKm = tripBKm,
+                                baselineTripBKm = uiState.preferences.tireBaselineTripBKm,
+                                onSelectInterval = onSetTireIntervalKm,
+                                onEditKm = { editingMaintenanceItem = MaintenanceItem.TIRE },
+                                onResetItem = { onSetMaintenanceDrivenKm(MaintenanceItem.TIRE, 0f) },
                             )
-                            OptionRow(
-                                label = "Filter AC (Trip B)",
-                                options = listOf(
-                                    "Mati" to (uiState.preferences.acFilterIntervalKm == 0),
-                                    "10.000 km" to (uiState.preferences.acFilterIntervalKm == 10000),
-                                    "15.000 km" to (uiState.preferences.acFilterIntervalKm == 15000),
-                                ),
-                                onSelect = { idx ->
-                                    onSetAcFilterIntervalKm(when (idx) { 1 -> 10000; 2 -> 15000; else -> 0 })
-                                },
+                            MaintenanceItemSection(
+                                label = "Filter AC",
+                                intervalKm = uiState.preferences.acFilterIntervalKm,
+                                intervalOptions = listOf(0 to "Mati", 10000 to "10.000 km", 15000 to "15.000 km"),
+                                currentTripBKm = tripBKm,
+                                baselineTripBKm = uiState.preferences.acFilterBaselineTripBKm,
+                                onSelectInterval = onSetAcFilterIntervalKm,
+                                onEditKm = { editingMaintenanceItem = MaintenanceItem.AC_FILTER },
+                                onResetItem = { onSetMaintenanceDrivenKm(MaintenanceItem.AC_FILTER, 0f) },
                             )
 
                             DateSettingRow(
@@ -778,19 +801,17 @@ fun SettingsScreen(
                                 onClear = { onSetInsuranceDueDateMillis(0L) },
                             )
 
-                            val intervalKm = uiState.preferences.serviceIntervalKm
-                            val serviceSummary = if (intervalKm > 0) {
-                                val remaining = (intervalKm - tripBKm).coerceAtLeast(0f)
-                                "Trip B: ${GpsTelemetryRepository.formatTripDistance(uiState.telemetry.tripBDistanceMeters, false)} • Sisa servis: ${String.format("%.0f km", remaining)}"
-                            } else {
-                                "Trip B kumulatif: ${GpsTelemetryRepository.formatTripDistance(uiState.telemetry.tripBDistanceMeters, false)}"
-                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text(text = serviceSummary, color = colors.secondaryText, fontSize = 13.sp)
+                                Text(
+                                    text = "Trip B: ${GpsTelemetryRepository.formatTripDistance(uiState.telemetry.tripBDistanceMeters, false)} (terpisah dari pengingat perawatan)",
+                                    color = colors.secondaryText,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.weight(1f),
+                                )
                                 TextButton(onClick = onResetTripB) {
                                     Text(text = "Reset Trip B", color = colors.accent, fontWeight = FontWeight.SemiBold)
                                 }
@@ -1181,6 +1202,153 @@ fun SettingsScreen(
                 }
             },
         )
+    }
+
+    editingMaintenanceItem?.let { item ->
+        val tripBKm = uiState.telemetry.tripBDistanceMeters / 1000f
+        val baselineKm = when (item) {
+            MaintenanceItem.OIL -> uiState.preferences.oilBaselineTripBKm
+            MaintenanceItem.SERVICE -> uiState.preferences.serviceBaselineTripBKm
+            MaintenanceItem.TIRE -> uiState.preferences.tireBaselineTripBKm
+            MaintenanceItem.AC_FILTER -> uiState.preferences.acFilterBaselineTripBKm
+        }
+        val intervalKm = when (item) {
+            MaintenanceItem.OIL -> uiState.preferences.oilIntervalKm
+            MaintenanceItem.SERVICE -> uiState.preferences.serviceIntervalKm
+            MaintenanceItem.TIRE -> uiState.preferences.tireIntervalKm
+            MaintenanceItem.AC_FILTER -> uiState.preferences.acFilterIntervalKm
+        }
+        val currentDrivenInt = LauncherPreferencesRepository.drivenKmSince(tripBKm, baselineKm).toInt()
+        var inputText by remember(item) { mutableStateOf(currentDrivenInt.toString()) }
+        val parsedKm = inputText.toIntOrNull()
+        val isValid = parsedKm != null && parsedKm in 0..999_999
+
+        AlertDialog(
+            onDismissRequest = { editingMaintenanceItem = null },
+            title = { Text("Atur Jarak ${item.label}", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (intervalKm > 0) {
+                            "Isi jarak yang sudah ditempuh sejak perawatan terakhir (interval ${formatKmId(intervalKm)})."
+                        } else {
+                            "Isi jarak yang sudah ditempuh sejak perawatan terakhir."
+                        },
+                        color = colors.secondaryText,
+                        fontSize = 13.sp,
+                    )
+                    OutlinedTextField(
+                        value = inputText,
+                        onValueChange = { raw -> inputText = raw.filter { it.isDigit() }.take(6) },
+                        label = { Text("Jarak saat ini (km)") },
+                        singleLine = true,
+                        isError = inputText.isNotEmpty() && !isValid,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(onClick = { inputText = "0" }) {
+                            Text("0 km (Baru ganti)", color = colors.accent, fontSize = 12.sp)
+                        }
+                        if (intervalKm > 0 && parsedKm != null && isValid) {
+                            val remaining = (intervalKm - parsedKm).coerceAtLeast(0)
+                            Text(
+                                text = "Sisa: ${formatKmId(remaining)}",
+                                color = if (remaining <= 500) colors.warning else colors.secondaryText,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingMaintenanceItem = null }) {
+                    Text("Batal")
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = isValid,
+                    onClick = {
+                        parsedKm?.let { onSetMaintenanceDrivenKm(item, it.toFloat()) }
+                        editingMaintenanceItem = null
+                    },
+                ) {
+                    Text("Simpan", fontWeight = FontWeight.SemiBold)
+                }
+            },
+        )
+    }
+}
+
+private fun formatKmId(km: Int): String =
+    String.format(Locale.forLanguageTag("id-ID"), "%,d km", km)
+
+@Composable
+private fun MaintenanceItemSection(
+    label: String,
+    intervalKm: Int,
+    intervalOptions: List<Pair<Int, String>>,
+    currentTripBKm: Float,
+    baselineTripBKm: Float,
+    onSelectInterval: (Int) -> Unit,
+    onEditKm: () -> Unit,
+    onResetItem: () -> Unit,
+) {
+    val colors = LocalHeadunitColors.current
+    val drivenKm = LauncherPreferencesRepository.drivenKmSince(currentTripBKm, baselineTripBKm).toInt()
+    val remainingKm = LauncherPreferencesRepository.remainingKm(intervalKm, currentTripBKm, baselineTripBKm)?.toInt()
+    val statusText = if (remainingKm != null) {
+        "Sudah jalan: ${formatKmId(drivenKm)} • Sisa: ${formatKmId(remainingKm)}"
+    } else {
+        "Sudah jalan: ${formatKmId(drivenKm)}"
+    }
+    val statusColor = when {
+        remainingKm == null -> colors.secondaryText
+        remainingKm == 0 -> colors.danger
+        remainingKm <= 500 -> colors.warning
+        else -> colors.secondaryText
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        OptionRow(
+            label = label,
+            options = intervalOptions.map { (km, title) -> title to (intervalKm == km) },
+            onSelect = { idx -> onSelectInterval(intervalOptions[idx].first) },
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.cardSurfaceElevated.copy(alpha = 0.55f))
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = statusText,
+                color = statusColor,
+                fontSize = 12.sp,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = onEditKm) {
+                    Text(text = "Atur km", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(onClick = onResetItem) {
+                    Text(text = "Reset", color = colors.secondaryText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
     }
 }
 

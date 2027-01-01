@@ -175,7 +175,7 @@ fun QuickDock(
                 )
                 DockActionButton(
                     icon = Icons.Rounded.Tune,
-                    label = "Launcher",
+                    label = "Atur",
                     selected = currentDestination == LauncherDestination.SETTINGS,
                     onClick = { onNavigate(LauncherDestination.SETTINGS) },
                 )
@@ -253,7 +253,7 @@ fun QuickDock(
                 )
                 DockActionButton(
                     icon = Icons.Rounded.Tune,
-                    label = "Launcher",
+                    label = "Atur",
                     selected = currentDestination == LauncherDestination.SETTINGS,
                     onClick = { onNavigate(LauncherDestination.SETTINGS) },
                 )
