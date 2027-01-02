@@ -1,93 +1,98 @@
 # Topway Mini Launcher
 
-Custom Android Head Unit Launcher built with **Kotlin** and **Jetpack Compose**, tailored for **Topway TS10S** (`UIS7862` / Android 12, `1280 × 720` landscape) and **Suzuki Ertiga 2024**.
+Launcher head unit Android buatan sendiri dengan **Kotlin** dan **Jetpack Compose**, dirancang khusus untuk **Topway TS10S** (`UIS7862` / Android 12, layar lanskap `1280 × 720`) pada **Suzuki Ertiga 2024**.
 
-Runs as a standard Android 12 Home app without requiring root, system signatures, or firmware modification.
+Aplikasi ini berjalan sebagai launcher Home Android 12 standar tanpa perlu root, *system signature*, atau modifikasi firmware.
 
 ---
 
-## Screenshots (Captured on Topway TS10S)
+## Tangkapan Layar (Diambil Langsung dari Topway TS10S)
 
-### Swiss Bento Mode (v1.4.x — Captured on Topway TS10S)
-| Swiss Bento Dashboard (Braun) | Bento Palette Picker | Maintenance Offsets |
+### Mode Swiss Bento (v1.4.x)
+| Dashboard Swiss Bento (Braun) | Pilihan Palet Bento | Pengaturan Jarak Perawatan |
 |---|---|---|
-| ![Swiss Bento Mode](docs/screenshots/dashboard-swiss-bento.png) | ![Bento Palettes](docs/screenshots/settings-bento-palettes.png) | ![Maintenance Offsets](docs/screenshots/settings-maintenance-offsets.png) |
+| ![Mode Swiss Bento](docs/screenshots/dashboard-swiss-bento.png) | ![Palet Bento](docs/screenshots/settings-bento-palettes.png) | ![Offset Perawatan](docs/screenshots/settings-maintenance-offsets.png) |
 
-### Night / Dark Mode (Liquid Glass Obsidian)
-| Enthusiast Mode | Minimalist Mode |
+### Mode Malam / Gelap (Liquid Glass Obsidian)
+| Mode Enthusiast | Mode Minimalist |
 |---|---|
-| ![Enthusiast Mode](docs/screenshots/dashboard-enthusiast.png) | ![Minimalist Mode](docs/screenshots/dashboard-minimalist.png) |
+| ![Mode Enthusiast](docs/screenshots/dashboard-enthusiast.png) | ![Mode Minimalist](docs/screenshots/dashboard-minimalist.png) |
 
-| App Drawer | Settings |
+| Laci Aplikasi | Pengaturan |
 |---|---|
-| ![App Drawer](docs/screenshots/app-drawer.png) | ![Settings](docs/screenshots/settings.png) |
+| ![Laci Aplikasi](docs/screenshots/app-drawer.png) | ![Pengaturan](docs/screenshots/settings.png) |
 
-### Day / Light Mode (Frosted Pearl Liquid Glass)
-| Enthusiast Day | Minimalist Day | Settings Day |
+### Mode Siang / Terang (Frosted Pearl Liquid Glass)
+| Enthusiast Siang | Minimalist Siang | Pengaturan Siang |
 |---|---|---|
-| ![Enthusiast Day](docs/screenshots/dashboard-day-enthusiast.png) | ![Minimalist Day](docs/screenshots/dashboard-day-minimalist.png) | ![Settings Day](docs/screenshots/settings-day.png) |
+| ![Enthusiast Siang](docs/screenshots/dashboard-day-enthusiast.png) | ![Minimalist Siang](docs/screenshots/dashboard-day-minimalist.png) | ![Pengaturan Siang](docs/screenshots/settings-day.png) |
 
 ---
 
-## Key Features
+## Fitur Utama
 
-### 1. Triple Driving Dashboard Modes
-- **Enthusiast Mode**: Animated GPS speedometer arc gauge cleanly separated above the transparent **Suzuki Ertiga 2024 (White)** `.png`, compass heading (`N`, `NE`, `E`, ...), **Dual Trip Memory (`Trip A ⇄` / `Trip B ⇄`)** persistent across ACC off/on, Suzuki Ertiga service interval reminder, **GPS Speed Tolerance (`-15` to `+15 km/h`)**, quick **Kamera** & **Navigasi** buttons, speed warning threshold, Universal Media Controller, and 6-tile **Quick Hub**.
-- **Minimalist Mode**: Distraction-free driving layout with large digital speed readout, clean shadow-free transparent **Suzuki Ertiga 2024 (White)** `.png`, tap-to-open active media player, **Buka Spotify / Pemutar** quick-launch button when idle, and live **Spotify / MediaController queue list**.
-- **Swiss Bento Mode (RHD)**: Color-blocked automotive bento layout designed for right-hand-drive ergonomics — **5 selectable palettes** (`Classic Swiss`, `Braun`, `Night Amber`, `Suzuki Pearl`, `Pastel Nordic`) tuned for Night & Day modes, `Waktu Jalan` rest timer, rain-aware `Cuaca`, `Trip A/B`, `Suzuki Ertiga 2024` oil/STNK card, live **Swiss Analog Clock**, 2×2 right-side shortcuts, expanded **Spotify** queue card, and expanded real **OSM Heading-Up** navigation view when Maps/Waze is active.
-- **Status Header Bar**: Date-only beside the **Suzuki Ertiga** emblem badge (no duplicate clock), compact **Wi-Fi / Bluetooth** connectivity pill, **Weather Summary Pill** (Open-Meteo current weather + tap for 3h rain/wind/humidity dialog), **Realtime RAM Usage** (`RAM XX%`, tap for memory detail + **Bersihkan Background**), **Simpan Lokasi Parkir** (`P`), **Dim** (opens Night Dim toggle + system brightness slider + **Mode Jam / Screensaver Malam**), clickable GPS status indicator, and mode switcher. All header controls meet `≥ 44dp` touch targets.
+### 1. Tiga Mode Dashboard Berkendara
+- **Mode Enthusiast**: Speedometer busur GPS beranimasi di atas gambar transparan **Suzuki Ertiga 2024 (Putih)** `.png`, arah kompas (`N`, `NE`, `E`, dan seterusnya), **memori Trip ganda (`Trip A ⇄` / `Trip B ⇄`)** yang tetap tersimpan meski ACC dimatikan, pengingat servis berkala, **toleransi kecepatan GPS (`-15` hingga `+15 km/h`)**, tombol cepat **Kamera** dan **Navigasi**, batas peringatan kecepatan, kontrol media universal, serta **Quick Hub** berisi 6 pintasan.
+- **Mode Minimalist**: Tampilan minim distraksi dengan angka kecepatan besar, gambar **Suzuki Ertiga 2024 (Putih)** `.png` transparan tanpa bayangan, ketuk untuk membuka pemutar media aktif, tombol cepat **Buka Spotify / Pemutar** saat media tidak aktif, dan daftar antrean lagu langsung dari **Spotify / MediaController**.
+- **Mode Swiss Bento (RHD)**: Tata letak blok warna yang dirancang mengikuti ergonomi mobil setir kanan (**Suzuki Ertiga 2024**) dengan **5 palet pilihan** (`Classic Swiss`, `Braun`, `Night Amber`, `Suzuki Pearl`, `Pastel Nordic`) untuk mode malam maupun siang. Tersedia timer `Waktu Jalan`, kartu `Cuaca` yang berubah biru saat ada potensi hujan, `Trip A/B`, kartu perawatan `Oli` & `STNK`, **jam analog Swiss** langsung, pintasan 2×2 di sisi kanan dekat tangan pengemudi, kartu **Spotify** lengkap dengan antrean, serta tampilan navigasi **OSM Heading-Up** saat Maps/Waze aktif.
+- **Bilah Status Atas**: Tanggal saja di samping lambang **Suzuki Ertiga** (tanpa jam ganda), chip ringkas **Wi-Fi / Bluetooth**, ringkasan **cuaca Open-Meteo** (ketuk untuk detail peluang hujan 3–12 jam, angin, dan kelembapan), pemantau **RAM real-time** (`RAM XX%`, ketuk untuk melihat detail memori dan membersihkan proses latar belakang secara aman), **Simpan Lokasi Parkir** (`P`), tombol **Dim** (Mode Redup Malam, pengatur kecerahan layar, dan **Mode Jam / Screensaver Malam**), indikator GPS interaktif, dan tombol ganti mode. Semua tombol di bilah atas memenuhi ukuran sentuh minimal `44dp`.
 
-### 2. Automatic Google Maps / Waze Navigation Overlay & Live Mini-Map
-- Uses `NotificationListenerService` (`HeadunitNotificationListenerService`) to detect active ongoing turn-by-turn navigation notifications from **Google Maps** (`com.google.android.apps.maps`) and **Waze** (`com.waze`).
-- Automatically switches the driving panel to **`ActiveNavigationPanel`** with a **`LiveMiniMapBackdrop`** (live **OpenStreetMap** road tiles with zero API key required, Dark Mode invert + hue-rotate filter, unified Light/Dark cache, GPS position & heading arrow, offline/GPS status hint, turn-by-turn maneuver icon, street instruction, ETA/distance, high-contrast telemetry bar, and **Buka Peta Penuh** button).
+### 2. Panel Navigasi Otomatis & Peta Mini Live
+- Memakai `NotificationListenerService` (`HeadunitNotificationListenerService`) untuk membaca notifikasi navigasi aktif dari **Google Maps** (`com.google.android.apps.maps`) dan **Waze** (`com.waze`).
+- Saat navigasi berjalan, panel berkendara otomatis beralih ke **`ActiveNavigationPanel`** (atau **`BentoNavigationHeroCard`** di mode Swiss Bento) yang menampilkan **`LiveMiniMapBackdrop`** berbasis ubin **OpenStreetMap** tanpa API key, filter gelap khusus mode malam, cache disk `50 MB`, rotasi **Heading-Up** mengikuti arah mobil, ikon belokan, nama jalan, ETA/jarak, status GPS/offline, serta tombol **Buka Peta Penuh**.
 
-### 3. Universal Media Controller & Queue
-- Powered by Android `MediaSessionManager` + `NotificationListenerService`.
-- Filters out Topway's idle Bluetooth stub (`com.tw.bt` / `com.tw.music` `"Unknown"`), syncs with **Spotify**, **YouTube Music**, and other players (title, artist, album art, progress bar, Play/Pause/Prev/Next, **tap-to-open active player**, **live queue list** in Minimalist mode, and optional **Auto-Resume Media** on ACC On with `KEYCODE_MEDIA_PLAY` cold-boot fallback).
+### 3. Kontrol Media Universal & Antrean Lagu
+- Terhubung ke `MediaSessionManager` dan `NotificationListenerService`.
+- Menyaring notifikasi kosong bawaan Bluetooth Topway (`com.tw.bt` / `com.tw.music` `"Unknown"`), lalu menyinkronkan **Spotify**, **YouTube Music**, dan pemutar lain (judul, artis, album, sampul lagu, bar progres terinterpolasi, Putar/Jeda/Sebelumnya/Berikutnya, tombol bisukan `STREAM_MUSIC`, ketuk untuk membuka aplikasi pemutar, daftar antrean langsung, serta opsi **Auto-Resume Media** saat ACC menyala dengan fallback `KEYCODE_MEDIA_PLAY`).
 
-### 4. Customizable Quick Dock & Monotone App Icons
-- Dock position configurable in Settings: **Right** (default), **Left**, or **Bottom**.
-- Toggleable Topway shortcuts (`Navigasi`, `Radio FM`, `Bluetooth`, `DSP / EQ`, `ZLink / CarPlay`, `Kamera 360 / AVIN`) plus up to **6 pinned third-party apps**.
-- Pinned app icons are lazy-loaded via `AppIconCache` (`LruCache`) and rendered with a **theme-aware monotone color-matrix filter** so both dark and light app icons stay legible in Dark and Light modes.
+### 4. Quick Dock & Ikon Aplikasi Monokrom
+- Posisi dock dapat diatur di Pengaturan: **Kanan** (bawaan), **Kiri**, atau **Bawah**.
+- Mendukung pintasan Topway (`Navigasi`, `Radio FM`, `Bluetooth`, `DSP / EQ`, `ZLink / CarPlay`, `Kamera 360 / AVIN`) ditambah hingga **6 aplikasi pihak ketiga** yang disematkan.
+- Ikon aplikasi dimuat secara asinkron lewat `AppIconCache` (`LruCache`) dan dapat ditampilkan dengan gaya **Monokrom** (mengikuti tema) atau **Berwarna** agar tetap jelas di mode terang maupun gelap.
 
-### 5. Topway TS10S Hardware Integration
-- Auto-discovers native Topway packages (`com.tw.radio`, `com.tw.bt`, `com.tw.eq`, `com.tw.rightview`, `com.tw.reverse`, `com.tw.auxin`, `com.tw.car`, `com.ts.MainUI`, `com.zjinnova.zlink`, `NavRadio+`).
-- **Auto MCU Headlight Theme & Brightness Sync**: Listens to Topway MCU `ILL` (headlight) signals to switch between Day and Night themes automatically, with optional Day/Night screen brightness sync (`WRITE_SETTINGS`).
-- Built-in **Topway App & Activity Mapper** in Settings (including exported sub-activity discovery for monolithic APKs like `com.ts.MainUI`) automatically updates custom app names on Quick Hub and Quick Dock.
+### 5. Integrasi Perangkat Keras Topway TS10S
+- Mendeteksi otomatis paket bawaan Topway (`com.tw.radio`, `com.tw.bt`, `com.tw.eq`, `com.tw.rightview`, `com.tw.reverse`, `com.tw.auxin`, `com.tw.car`, `com.ts.MainUI`, `com.zjinnova.zlink`, `NavRadio+`).
+- **Sinkronisasi Tema & Kecerahan Lampu Utama (MCU ILL)**: Membaca sinyal lampu kota/utama dari MCU Topway untuk beralih otomatis antara tema siang dan malam, disertai opsi penyesuaian kecerahan layar otomatis (`WRITE_SETTINGS`).
+- **App Mapper** di Pengaturan mampu memindai sub-aktivitas `exported` dari APK gabungan seperti `com.ts.MainUI`, lalu otomatis memperbarui label tombol di Quick Hub dan Quick Dock.
 
-### 6. Theme Engine, Dynamic Status Bar & Typography
-- **Pitch-black `#000000`** Dark Mode for QLED night driving, **Light Mode** with WCAG AA-adjusted accent contrast, **Auto (MCU)**, and **Auto (Time-based)** switching.
-- **Dynamic Status & Navigation Bar**: System status bar background and icon appearance (`isAppearanceLightStatusBars`) automatically follow the active Dark/Light theme.
-- 5 accent color presets: `Electric Cyan`, `EV Emerald`, `Sport Amber`, `Crimson Red`, and `Pure White`.
-- Bundled **Plus Jakarta Sans** (`Regular`, `Medium`, `SemiBold`, `Bold`) with tabular numerals (`tnum`).
+### 6. Tema, Bilah Status Dinamis & Tipografi
+- Mode gelap **hitam pekat `#000000`** untuk layar QLED saat berkendara malam, mode terang anti-silau berstandar kontras WCAG AA, **Otomatis (MCU)**, dan **Otomatis (Waktu / Matahari Terbit-Terbenam berbasis GPS)**.
+- Latar dan ikon bilah status sistem (`isAppearanceLightStatusBars`) mengikuti tema yang sedang aktif.
+- Tersedia 5 pilihan warna aksen (`Electric Cyan`, `EV Emerald`, `Sport Amber`, `Crimson Red`, `Pure White`) dengan font **Plus Jakarta Sans** bawaan berangka tabular (`tnum`).
 
-### 7. In-App OTA Auto-Check & Update (GitHub Releases)
-- Checks `panjiprasetyoputro/TS10S_Launcher` `releases/latest` automatically (max 1×/24h, toggleable in **Settings → Sistem & Backup**) with zero extra dependencies.
-- Displays a subtle indicator dot on **Atur** (Quick Dock) and **Sistem & Backup** tab when an update is available, downloads the `.apk` with live progress, verifies **SHA-256**, and launches Android's in-place installer via `FileProvider` so all Trip A/B and maintenance offset data stays intact.
+### 7. Perawatan Ertiga 2024 Independen & Backup Pengaturan
+- Empat pengingat perawatan (**Oli Mesin**, **Servis Berkala**, **Rotasi Ban**, **Filter AC**) memiliki offset jarak Trip B masing-masing, dilengkapi dialog **`Atur km`** (input jarak yang sudah ditempuh `0..999.999 km`) dan tombol **`Reset`** per item.
+- Menekan **`Reset Trip B`** otomatis menyesuaikan ulang keempat offset agar hitungan sisa kilometer perawatan tidak berubah.
+- Seluruh konfigurasi launcher (susunan dock, App Mapper, palet Bento, toleransi GPS, jadwal perawatan, dan preferensi OTA) dapat diekspor atau dipulihkan lewat berkas `.json`.
+
+### 8. Pembaruan Aplikasi OTA (GitHub Releases)
+- Memeriksa rilis terbaru di `panjiprasetyoputro/TS10S_Launcher` (`releases/latest`) secara otomatis maksimal 1× setiap 24 jam saat ada internet (bisa dimatikan di **Pengaturan → Sistem & Backup**), tanpa library tambahan.
+- Menampilkan titik indikator halus pada tombol **Atur** (Quick Dock) dan tab **Sistem & Backup** jika ada versi baru, lengkap dengan catatan rilis, ukuran APK, bar progres unduhan, verifikasi **SHA-256**, dan pemasangan *in-place* lewat `FileProvider` sehingga data Trip A/B dan offset perawatan tetap aman.
 
 ---
 
-## Architecture
+## Arsitektur
 
 ```mermaid
 flowchart TB
-    subgraph UI["Jetpack Compose UI (1280x720 Landscape)"]
-        Dock["QuickDock (Right / Left / Bottom)"]
-        Dash["DashboardScreen (Enthusiast / Minimalist / Active Nav)"]
-        Drawer["AppDrawerScreen (5-Column Grid, Search, Favorites, Hidden)"]
-        Settings["SettingsScreen (Layout, Theme, MCU Sync, Dock Apps, Topway Mapper)"]
+    subgraph UI["UI Jetpack Compose (Lanskap 1280x720)"]
+        Dock["QuickDock (Kanan / Kiri / Bawah)"]
+        Dash["DashboardScreen (Enthusiast / Minimalist / Swiss Bento / Navigasi Aktif)"]
+        Drawer["AppDrawerScreen (Grid 5 Kolom, Pencarian, Favorit, Tersembunyi)"]
+        Settings["SettingsScreen (Tampilan, Quick Dock, App Mapper, Ertiga & MCU, Sistem & Backup)"]
     end
 
     VM["HeadunitViewModel (StateFlow)"]
 
-    subgraph Data["Data & System Repositories"]
-        Gps["GpsTelemetryRepository (GPS + Persistent Trip A/B)"]
+    subgraph Data["Repositori Data & Sistem"]
+        Gps["GpsTelemetryRepository (GPS + Trip A/B Persisten)"]
         Weather["WeatherRepository (Open-Meteo + Cache)"]
-        Mcu["McuIlluminationRepository (Topway Headlight ILL)"]
-        Media["MediaSessionRepository (MediaSessionManager + Queue)"]
-        Nav["NavigationStateRepository (Maps / Waze Notifications)"]
+        Mcu["McuIlluminationRepository (Sinyal Lampu MCU Topway)"]
+        Media["MediaSessionRepository (MediaSessionManager + Antrean)"]
+        Nav["NavigationStateRepository (Notifikasi Maps / Waze)"]
         Apps["InstalledAppsRepository (PackageManager + AppIconCache)"]
-        Topway["TopwayAppRegistry (com.tw.* / com.ts.* / Overrides)"]
+        Topway["TopwayAppRegistry (com.tw.* / com.ts.* / Override)"]
+        Update["AppUpdateRepository (GitHub Releases OTA + SHA-256)"]
         Prefs["LauncherPreferencesRepository (DataStore Preferences)"]
     end
 
@@ -99,24 +104,25 @@ flowchart TB
     VM --> Nav
     VM --> Apps
     VM --> Topway
+    VM --> Update
     VM --> Prefs
 ```
 
-### Project Structure
+### Struktur Proyek
 ```text
-├── CHANGELOG.md                               # Release history (v1.0.0 – v1.4.2)
-├── DESIGN.md                                  # Design direction, dials (ENERGY/RHYTHM/MOTION), color & radii specs
-├── anti-slop/audit-001-2026-12-06.md          # UI accessibility & quality audit report
+├── CHANGELOG.md                                 # Riwayat rilis (v1.0.0 – v1.4.2)
+├── DESIGN.md                                    # Arah desain, tipografi, warna, dan token radius
+├── anti-slop/audit-001-2026-12-06.md            # Laporan audit aksesibilitas & kualitas UI
 ├── app/src/main/
-│   ├── AndroidManifest.xml                    # HOME launcher intent-filter, permissions, NotificationListener
+│   ├── AndroidManifest.xml                      # Intent-filter HOME, izin, NotificationListener, FileProvider
 │   ├── res/
-│   │   ├── drawable/ic_suzuki_emblem.xml      # Official Suzuki "S" vector emblem
-│   │   ├── drawable-nodpi/ertiga_2024_white.png # Transparent white 2024 Suzuki Ertiga visual
-│   │   ├── font/plus_jakarta_sans_*.ttf       # Bundled Plus Jakarta Sans font family
-│   │   └── xml/update_file_paths.xml          # FileProvider cache path for OTA APK installs
+│   │   ├── drawable/ic_suzuki_emblem.xml        # Lambang vektor "S" Suzuki
+│   │   ├── drawable-nodpi/ertiga_2024_white.png # Gambar transparan Suzuki Ertiga 2024 putih
+│   │   ├── font/plus_jakarta_sans_*.ttf         # Font bawaan Plus Jakarta Sans
+│   │   └── xml/update_file_paths.xml            # Path cache FileProvider untuk APK OTA
 │   └── java/com/panji/headunitlauncher/
-│       ├── MainActivity.kt                    # Immersive window, theme-synced status bar, navigation shell
-│       ├── HeadunitLauncherApp.kt             # App-level dependency container
+│       ├── MainActivity.kt                      # Layar penuh, sinkronisasi bilah status, kerangka navigasi
+│       ├── HeadunitLauncherApp.kt               # Wadah dependensi level aplikasi
 │       ├── data/
 │       │   ├── apps/InstalledAppsRepository.kt
 │       │   ├── media/MediaSessionRepository.kt
@@ -136,62 +142,64 @@ flowchart TB
 │           ├── settings/SettingsScreen.kt
 │           └── theme/{LiquidGlass,Theme}.kt
 └── app/src/test/java/com/panji/headunitlauncher/
-    └── data/                                  # Unit tests for GPS, MediaSession, Navigation, Topway, Weather
+    └── data/                                    # Unit test GPS, Media, Navigasi, Topway, Cuaca, & OTA
 ```
 
 ---
 
-## Tech Stack & Requirements
+## Teknologi & Kebutuhan Sistem
 
-- **Language**: Kotlin `2.0.21`
-- **UI**: Jetpack Compose (`BOM 2024.10.01`), Material 3, Material Icons Extended
-- **Persistence**: Jetpack DataStore Preferences `1.1.1`
+- **Bahasa**: Kotlin `2.0.21`
+- **Antarmuka**: Jetpack Compose (`BOM 2024.10.01`), Material 3, Material Icons Extended
+- **Penyimpanan**: Jetpack DataStore Preferences `1.1.1`
 - **SDK**: `minSdk = 28` (Android 9), `targetSdk = 34`, `compileSdk = 34`
-- **Build Tools**: Android Gradle Plugin `8.7.3`, Gradle `8.10.2`, JDK `17` or `21`
+- **Build Tools**: Android Gradle Plugin `8.7.3`, Gradle `8.10.2`, JDK `17` atau `21`
 
 ---
 
-## Build, Test & Install
+## Build, Pengujian & Instalasi
 
-### 1. Run Unit Tests
+### 1. Jalankan Unit Test
 ```bash
 ./gradlew testDebugUnitTest
 ```
 
-### 2. Build Debug / Release APK
-Prebuilt signed Release APK is available at [`releases/Topway_Mini_Launcher-v1.4.2.apk`](releases/Topway_Mini_Launcher-v1.4.2.apk) (or via [GitHub Releases](https://github.com/panjiprasetyoputro/TS10S_Launcher/releases/tag/v1.4.2) / GitHub Actions).
+### 2. Build APK Release
+APK rilis siap pasang tersedia di [`releases/Topway_Mini_Launcher-v1.4.2.apk`](releases/Topway_Mini_Launcher-v1.4.2.apk) atau melalui halaman [GitHub Releases](https://github.com/panjiprasetyoputro/TS10S_Launcher/releases/tag/v1.4.2).
 
 ```bash
 ./gradlew assembleRelease
-# Output: app/build/outputs/apk/release/app-release.apk
+# Hasil build: app/build/outputs/apk/release/app-release.apk
 ```
 
-### 3. Install to Topway TS10S via ADB
-For Wireless ADB, `--no-streaming` is recommended for reliability:
+### 3. Pasang ke Topway TS10S lewat ADB
+Untuk ADB nirkabel, opsi `--no-streaming` disarankan agar proses transfer lebih stabil:
 ```bash
 adb install --no-streaming -r -g releases/Topway_Mini_Launcher-v1.4.2.apk
 ```
 
-### 4. Post-Install Setup on Head Unit
-1. **Location Permission**: Grant fine location so GPS Speedometer & Compass work.
-2. **Notification Access**: Open **Settings → Aktifkan Media Access** (or via ADB):
+> **Catatan OTA**: Setelah `v1.4.2` terpasang, pembaruan berikutnya (`v1.4.3+`) dapat langsung dicek, diunduh, dan dipasang dari **Pengaturan → Sistem & Backup → Pembaruan Aplikasi (OTA)** tanpa menghapus data Trip A/B maupun jadwal perawatan.
+
+### 4. Pengaturan Awal di Head Unit
+1. **Izin Lokasi**: Berikan izin lokasi presisi agar speedometer GPS dan kompas bekerja.
+2. **Akses Notifikasi**: Buka **Pengaturan → Sistem & Backup → Aktifkan Notifikasi**, atau jalankan lewat ADB:
    ```bash
    adb shell cmd notification allow_listener com.panji.headunitlauncher/com.panji.headunitlauncher.media.HeadunitNotificationListenerService
    ```
-3. **Default Home Launcher**: Tap **Set Default Home Launcher** in Settings (or via ADB):
+3. **Launcher Home Bawaan**: Tekan **Set Default Home** di Pengaturan, atau jalankan lewat ADB:
    ```bash
    adb shell cmd package set-home-activity com.panji.headunitlauncher/.MainActivity
    ```
 
 ---
 
-## Related Documentation
-- [CHANGELOG.md](CHANGELOG.md) — Version history and feature release notes.
-- [DESIGN.md](DESIGN.md) — Visual identity, color contrast decisions, typography, and radius tokens.
-- [anti-slop/audit-001-2026-12-06.md](anti-slop/audit-001-2026-12-06.md) — UI & accessibility audit findings and resolutions.
+## Dokumentasi Terkait
+- [CHANGELOG.md](CHANGELOG.md) — Riwayat versi dan catatan fitur.
+- [DESIGN.md](DESIGN.md) — Identitas visual, keputusan kontras warna, tipografi, dan token sudut lengkung.
+- [anti-slop/audit-001-2026-12-06.md](anti-slop/audit-001-2026-12-06.md) — Temuan audit antarmuka dan aksesibilitas beserta perbaikannya.
 
 ---
 
-## Contributors
-- **Panji Prasetyo Putro** ([@panjiprasetyoputro](https://github.com/panjiprasetyoputro)) — Project Owner, Product Direction & Hardware Verification (Topway TS10S / Suzuki Ertiga 2024)
-- **Antigravity (Google DeepMind)** — AI Engineering Assistant (Architecture, Jetpack Compose UI, Topway MCU/Media/Weather/Mini-Map Integration & UI Audits)
+## Kontributor
+- **Panji Prasetyo Putro** ([@panjiprasetyoputro](https://github.com/panjiprasetyoputro)) — Pemilik Proyek, Arah Produk, dan Pengujian Perangkat (Topway TS10S / Suzuki Ertiga 2024)
+- **Antigravity (Google DeepMind)** — Asisten Rekayasa AI (Arsitektur, UI Jetpack Compose, Integrasi MCU/Media/Cuaca/Peta Mini/OTA, dan Audit UI)
