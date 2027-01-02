@@ -71,6 +71,7 @@ fun QuickDock(
     topwaySlots: Map<TopwaySlot, ResolvedTopwaySlot>,
     pinnedApps: List<AppEntry>,
     iconRevision: Int = 0,
+    hasUpdateAvailable: Boolean = false,
     onNavigate: (LauncherDestination) -> Unit,
     onLaunchSlot: (TopwaySlot) -> Unit,
     onLaunchApp: (AppEntry) -> Unit,
@@ -177,6 +178,7 @@ fun QuickDock(
                     icon = Icons.Rounded.Tune,
                     label = "Atur",
                     selected = currentDestination == LauncherDestination.SETTINGS,
+                    showBadge = hasUpdateAvailable,
                     onClick = { onNavigate(LauncherDestination.SETTINGS) },
                 )
             }
@@ -255,6 +257,7 @@ fun QuickDock(
                     icon = Icons.Rounded.Tune,
                     label = "Atur",
                     selected = currentDestination == LauncherDestination.SETTINGS,
+                    showBadge = hasUpdateAvailable,
                     onClick = { onNavigate(LauncherDestination.SETTINGS) },
                 )
             }
@@ -276,6 +279,7 @@ private fun DockActionButton(
     icon: ImageVector,
     label: String,
     selected: Boolean,
+    showBadge: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = LocalHeadunitColors.current
@@ -284,7 +288,7 @@ private fun DockActionButton(
     val borderColor = if (selected) colors.accent.copy(alpha = 0.65f) else colors.cardBorder.copy(alpha = 0.45f)
     val tint = if (selected) colors.accent else colors.primaryText
 
-    Column(
+    Box(
         modifier = Modifier
             .size(72.dp)
             .clip(shape)
@@ -292,24 +296,37 @@ private fun DockActionButton(
             .border(0.75.dp, borderColor, shape)
             .clickable(role = Role.Tab, onClick = onClick)
             .padding(6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = tint,
-            modifier = Modifier.size(30.dp),
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = label,
-            color = tint,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(30.dp),
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = label,
+                color = tint,
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (showBadge) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(colors.warning),
+            )
+        }
     }
 }
 

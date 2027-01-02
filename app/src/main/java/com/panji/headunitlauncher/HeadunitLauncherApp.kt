@@ -7,6 +7,7 @@ import com.panji.headunitlauncher.data.prefs.LauncherPreferencesRepository
 import com.panji.headunitlauncher.data.telemetry.GpsTelemetryRepository
 import com.panji.headunitlauncher.data.theme.McuIlluminationRepository
 import com.panji.headunitlauncher.data.topway.TopwayAppRegistry
+import com.panji.headunitlauncher.data.update.AppUpdateRepository
 import com.panji.headunitlauncher.data.weather.WeatherRepository
 
 class HeadunitLauncherApp : Application() {
@@ -24,6 +25,8 @@ class HeadunitLauncherApp : Application() {
         private set
     lateinit var weatherRepository: WeatherRepository
         private set
+    lateinit var appUpdateRepository: AppUpdateRepository
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -34,5 +37,6 @@ class HeadunitLauncherApp : Application() {
         topwayAppRegistry = TopwayAppRegistry(this)
         mcuIlluminationRepository = McuIlluminationRepository(this)
         weatherRepository = WeatherRepository(this)
+        appUpdateRepository = AppUpdateRepository(this)
     }
 }

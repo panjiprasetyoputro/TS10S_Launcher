@@ -33,11 +33,15 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SettingsApplications
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -85,6 +89,8 @@ import com.panji.headunitlauncher.data.prefs.ThemeMode
 import com.panji.headunitlauncher.data.telemetry.GpsTelemetryRepository
 import com.panji.headunitlauncher.data.topway.CandidateTarget
 import com.panji.headunitlauncher.data.topway.TopwaySlot
+import com.panji.headunitlauncher.data.update.UpdateStatus
+import com.panji.headunitlauncher.data.update.UpdateUiState
 import com.panji.headunitlauncher.ui.HeadunitUiState
 import com.panji.headunitlauncher.ui.theme.HeadunitRadii
 import com.panji.headunitlauncher.ui.theme.LocalHeadunitColors
@@ -138,6 +144,10 @@ fun SettingsScreen(
     onSetNotifFocusMode: (Boolean) -> Unit = {},
     onToggleNotifAllowedPackage: (String) -> Unit = {},
     onSetAutoResumeMedia: (Boolean) -> Unit,
+    onSetAutoCheckUpdates: (Boolean) -> Unit = {},
+    onCheckForUpdates: () -> Unit = {},
+    onDownloadUpdate: () -> Unit = {},
+    onInstallUpdate: () -> Unit = {},
     onSetMcuBrightnessSync: (Boolean) -> Unit,
     onSetDayBrightness: (Int) -> Unit,
     onSetNightBrightness: (Int) -> Unit,
@@ -233,7 +243,16 @@ fun SettingsScreen(
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
+                    if (cat == SettingsCategory.SYSTEM_BACKUP && uiState.update.hasUpdateAvailable) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(colors.warning),
+                        )
+                    }
                 }
             }
         }
@@ -918,6 +937,17 @@ fun SettingsScreen(
 
                 SettingsCategory.SYSTEM_BACKUP -> {
                     item {
+                        AppUpdateCard(
+                            updateState = uiState.update,
+                            autoCheckEnabled = uiState.preferences.autoCheckUpdates,
+                            onToggleAutoCheck = onSetAutoCheckUpdates,
+                            onCheckForUpdates = onCheckForUpdates,
+                            onDownloadUpdate = onDownloadUpdate,
+                            onInstallUpdate = onInstallUpdate,
+                        )
+                    }
+
+                    item {
                         SettingsCard(title = "Banner Notifikasi Berkendara") {
                             ToggleRow(
                                 label = "Tampilkan Banner Ringkas (4 detik)",
@@ -1519,5 +1549,295 @@ private fun SystemActionPill(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+private fun AppUpdateCard(
+    updateState: UpdateUiState,
+    autoCheckEnabled: Boolean,
+    onToggleAutoCheck: (Boolean) -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onDownloadUpdate: () -> Unit,
+    onInstallUpdate: () -> Unit,
+) {
+    val colors = LocalHeadunitColors.current
+    val lastCheckedLabel = remember(updateState.lastCheckedMillis) {
+        if (updateState.lastCheckedMillis <= 0L) {
+            "Belum pernah dicek"
+        } else {
+            val fmt = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale("id", "ID"))
+            "Terakhir dicek: ${fmt.format(Date(updateState.lastCheckedMillis))}"
+        }
+    }
+
+    SettingsCard(title = "Pembaruan Aplikasi (OTA)") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Versi terpasang: v${updateState.currentVersion}",
+                    color = colors.primaryText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = lastCheckedLabel,
+                    color = colors.secondaryText,
+                    fontSize = 12.sp,
+                )
+            }
+            val badgeText = when (val s = updateState.status) {
+                is UpdateStatus.Available -> "${s.release.tagName} baru"
+                is UpdateStatus.Downloading -> "${s.progressPercent}%"
+                is UpdateStatus.ReadyToInstall -> "Siap dipasang"
+                is UpdateStatus.UpToDate -> "Terbaru"
+                is UpdateStatus.Checking -> "Mengecek..."
+                else -> null
+            }
+            if (badgeText != null) {
+                val isHighlight = updateState.hasUpdateAvailable
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (isHighlight) colors.warning.copy(alpha = 0.2f) else colors.accentSoft)
+                        .border(
+                            0.75.dp,
+                            if (isHighlight) colors.warning else colors.accent.copy(alpha = 0.5f),
+                            CircleShape,
+                        )
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = badgeText,
+                        color = if (isHighlight) colors.warning else colors.accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+
+        ToggleRow(
+            label = "Cek Update Otomatis",
+            description = "Periksa rilis GitHub terbaru maks. 1× per hari saat terhubung internet.",
+            checked = autoCheckEnabled,
+            onCheckedChange = onToggleAutoCheck,
+        )
+
+        when (val status = updateState.status) {
+            is UpdateStatus.Idle, is UpdateStatus.UpToDate -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .liquidGlass(shape = RoundedCornerShape(HeadunitRadii.small), accentTint = colors.accent)
+                            .clickable(role = Role.Button, onClick = onCheckForUpdates)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
+                        Text("Cek Update Sekarang", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (status is UpdateStatus.UpToDate) {
+                        Text(
+                            text = "Sudah versi terbaru.",
+                            color = colors.success,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+
+            is UpdateStatus.Checking -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    CircularProgressIndicator(
+                        color = colors.accent,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = "Memeriksa rilis terbaru di GitHub...",
+                        color = colors.secondaryText,
+                        fontSize = 13.sp,
+                    )
+                }
+            }
+
+            is UpdateStatus.Available -> {
+                val release = status.release
+                val sizeMb = if (release.sizeBytes > 0L) {
+                    String.format(Locale.US, "%.1f MB", release.sizeBytes / (1024.0 * 1024.0))
+                } else {
+                    "APK"
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(HeadunitRadii.small))
+                        .background(colors.background.copy(alpha = 0.45f))
+                        .border(0.75.dp, colors.warning.copy(alpha = 0.55f), RoundedCornerShape(HeadunitRadii.small))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "Versi ${release.tagName} tersedia ($sizeMb)",
+                        color = colors.primaryText,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (release.releaseNotes.isNotBlank()) {
+                        Text(
+                            text = release.releaseNotes,
+                            color = colors.secondaryText,
+                            fontSize = 12.sp,
+                            maxLines = 6,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(HeadunitRadii.small))
+                                .background(colors.accent)
+                                .clickable(role = Role.Button, onClick = onDownloadUpdate)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Unduh & Pasang", color = colors.onAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                        SystemActionPill(
+                            label = "Cek Ulang",
+                            onClick = onCheckForUpdates,
+                        )
+                    }
+                }
+            }
+
+            is UpdateStatus.Downloading -> {
+                val dlMb = String.format(Locale.US, "%.1f", status.downloadedBytes / (1024.0 * 1024.0))
+                val totalMb = if (status.totalBytes > 0L) {
+                    String.format(Locale.US, "%.1f MB", status.totalBytes / (1024.0 * 1024.0))
+                } else {
+                    "..."
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "Mengunduh ${status.release.tagName}...",
+                            color = colors.primaryText,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "${status.progressPercent}% ($dlMb / $totalMb)",
+                            color = colors.accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { status.progressPercent / 100f },
+                        color = colors.accent,
+                        trackColor = colors.cardBorder.copy(alpha = 0.45f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape),
+                    )
+                }
+            }
+
+            is UpdateStatus.ReadyToInstall -> {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = if (status.needsInstallPermission) {
+                            "APK ${status.release.tagName} siap. Aktifkan izin \"Izinkan dari sumber ini\" sekali, lalu tekan Pasang lagi."
+                        } else {
+                            "APK ${status.release.tagName} terverifikasi dan siap dipasang. Data Trip & perawatan tetap aman."
+                        },
+                        color = if (status.needsInstallPermission) colors.warning else colors.success,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(HeadunitRadii.small))
+                            .background(colors.accent)
+                            .clickable(role = Role.Button, onClick = onInstallUpdate)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (status.needsInstallPermission) "Buka Izin Instalasi" else "Pasang Update ${status.release.tagName}",
+                            color = colors.onAccent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+
+            is UpdateStatus.Error -> {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = status.message,
+                        color = colors.danger,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SystemActionPill(
+                            label = "Coba Lagi",
+                            onClick = if (status.release != null) onDownloadUpdate else onCheckForUpdates,
+                        )
+                        if (status.release != null) {
+                            SystemActionPill(
+                                label = "Cek Ulang",
+                                onClick = onCheckForUpdates,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

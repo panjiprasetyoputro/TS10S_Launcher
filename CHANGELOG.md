@@ -2,6 +2,13 @@
 
 All notable changes to **Topway Mini Launcher** (formerly **TS10S Auto Launcher**) are documented in this file.
 
+## [v1.4.2] - 2027-01-02
+
+### Added
+- **In-App OTA Auto-Check & Update** (`AppUpdateRepository`, `SettingsScreen`, `QuickDock`, `HeadunitViewModel`): Automatically checks GitHub Releases (`releases/latest`) up to once every 24 hours when online (toggleable in **Settings → Sistem & Backup**, saved in `.json` backups). Shows a subtle badge dot on the **Atur** dock button and **Sistem & Backup** tab when a newer release exists, displays release notes and APK size, downloads with a live progress bar, verifies **SHA-256** checksum (from GitHub API `assets[].digest` or release notes), enforces HTTPS GitHub download hosts + sanitized filenames, cleans up stale cached APKs, and installs in-place via `FileProvider` + `REQUEST_INSTALL_PACKAGES` without losing Trip A/B or maintenance offsets.
+- **Documentation & Real-Device Screenshots**: Added real Topway TS10S captures for **Swiss Bento Mode**, **Bento Palette Picker**, and **Independent Maintenance Distance Offsets** under `docs/screenshots/` and embedded them in `README.md`.
+- **Unit Tests** (`AppUpdateRepositoryTest`): Added coverage for semver comparison, SHA-256 digest & release-notes extraction, GitHub HTTPS allowlist validation, filename traversal sanitization, and `UpdateUiState.hasUpdateAvailable`.
+
 ## [v1.4.1] - 2027-01-01
 
 ### Added

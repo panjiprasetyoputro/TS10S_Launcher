@@ -81,6 +81,7 @@ data class LauncherPreferences(
     val notifFocusMode: Boolean = true,
     val notifAllowedPackages: Set<String> = emptySet(),
     val autoResumeMedia: Boolean = false,
+    val autoCheckUpdates: Boolean = true,
     val mcuBrightnessSync: Boolean = false,
     val dayBrightness: Int = 220,
     val nightBrightness: Int = 70,
@@ -125,6 +126,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         val NOTIF_FOCUS_MODE = booleanPreferencesKey("notif_focus_mode")
         val NOTIF_ALLOWED_PACKAGES = stringSetPreferencesKey("notif_allowed_packages")
         val AUTO_RESUME_MEDIA = booleanPreferencesKey("auto_resume_media")
+        val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val MCU_BRIGHTNESS_SYNC = booleanPreferencesKey("mcu_brightness_sync")
         val DAY_BRIGHTNESS = intPreferencesKey("day_brightness")
         val NIGHT_BRIGHTNESS = intPreferencesKey("night_brightness")
@@ -189,6 +191,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             notifFocusMode = prefs[Keys.NOTIF_FOCUS_MODE] ?: true,
             notifAllowedPackages = prefs[Keys.NOTIF_ALLOWED_PACKAGES] ?: emptySet(),
             autoResumeMedia = prefs[Keys.AUTO_RESUME_MEDIA] ?: false,
+            autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
             mcuBrightnessSync = prefs[Keys.MCU_BRIGHTNESS_SYNC] ?: false,
             dayBrightness = (prefs[Keys.DAY_BRIGHTNESS] ?: 220).coerceIn(30, 255),
             nightBrightness = (prefs[Keys.NIGHT_BRIGHTNESS] ?: 70).coerceIn(10, 255),
@@ -383,6 +386,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs[Keys.NOTIF_FOCUS_MODE] = imported.notifFocusMode
             prefs[Keys.NOTIF_ALLOWED_PACKAGES] = imported.notifAllowedPackages
             prefs[Keys.AUTO_RESUME_MEDIA] = imported.autoResumeMedia
+            prefs[Keys.AUTO_CHECK_UPDATES] = imported.autoCheckUpdates
             prefs[Keys.MCU_BRIGHTNESS_SYNC] = imported.mcuBrightnessSync
             prefs[Keys.DAY_BRIGHTNESS] = imported.dayBrightness.coerceIn(30, 255)
             prefs[Keys.NIGHT_BRIGHTNESS] = imported.nightBrightness.coerceIn(10, 255)
@@ -399,6 +403,10 @@ class LauncherPreferencesRepository(private val context: Context) {
 
     suspend fun setAutoResumeMedia(enabled: Boolean) {
         context.dataStore.edit { it[Keys.AUTO_RESUME_MEDIA] = enabled }
+    }
+
+    suspend fun setAutoCheckUpdates(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_CHECK_UPDATES] = enabled }
     }
 
     suspend fun setMcuBrightnessSync(enabled: Boolean) {
@@ -487,6 +495,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             obj.put("notifFocusMode", prefs.notifFocusMode)
             obj.put("notifAllowedPackages", JSONArray(prefs.notifAllowedPackages.toList()))
             obj.put("autoResumeMedia", prefs.autoResumeMedia)
+            obj.put("autoCheckUpdates", prefs.autoCheckUpdates)
             obj.put("mcuBrightnessSync", prefs.mcuBrightnessSync)
             obj.put("dayBrightness", prefs.dayBrightness)
             obj.put("nightBrightness", prefs.nightBrightness)
@@ -563,6 +572,7 @@ class LauncherPreferencesRepository(private val context: Context) {
                     notifFocusMode = obj.optBoolean("notifFocusMode", true),
                     notifAllowedPackages = notifAllowed,
                     autoResumeMedia = obj.optBoolean("autoResumeMedia", false),
+                    autoCheckUpdates = obj.optBoolean("autoCheckUpdates", true),
                     mcuBrightnessSync = obj.optBoolean("mcuBrightnessSync", false),
                     dayBrightness = obj.optInt("dayBrightness", 220).coerceIn(30, 255),
                     nightBrightness = obj.optInt("nightBrightness", 70).coerceIn(10, 255),

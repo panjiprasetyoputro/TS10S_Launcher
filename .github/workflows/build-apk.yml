@@ -80,7 +80,7 @@ jobs:
           ls -la
           APK_FILE="Topway_Mini_Launcher-${TAG}.apk"
           if gh release view "${TAG}" -R "${GH_REPO}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" "${APK_FILE}" -R "${GH_REPO}" --clobber
+            echo "Release ${TAG} already exists; skipping upload to preserve existing signed APK."
           else
             gh release create "${TAG}" "${APK_FILE}" -R "${GH_REPO}" \
               --title "Topway Mini Launcher ${TAG}" \

@@ -8,6 +8,11 @@ Runs as a standard Android 12 Home app without requiring root, system signatures
 
 ## Screenshots (Captured on Topway TS10S)
 
+### Swiss Bento Mode (v1.4.x — Captured on Topway TS10S)
+| Swiss Bento Dashboard (Braun) | Bento Palette Picker | Maintenance Offsets |
+|---|---|---|
+| ![Swiss Bento Mode](docs/screenshots/dashboard-swiss-bento.png) | ![Bento Palettes](docs/screenshots/settings-bento-palettes.png) | ![Maintenance Offsets](docs/screenshots/settings-maintenance-offsets.png) |
+
 ### Night / Dark Mode (Liquid Glass Obsidian)
 | Enthusiast Mode | Minimalist Mode |
 |---|---|
@@ -28,7 +33,7 @@ Runs as a standard Android 12 Home app without requiring root, system signatures
 
 ### 1. Triple Driving Dashboard Modes
 - **Enthusiast Mode**: Animated GPS speedometer arc gauge cleanly separated above the transparent **Suzuki Ertiga 2024 (White)** `.png`, compass heading (`N`, `NE`, `E`, ...), **Dual Trip Memory (`Trip A ⇄` / `Trip B ⇄`)** persistent across ACC off/on, Suzuki Ertiga service interval reminder, **GPS Speed Tolerance (`-15` to `+15 km/h`)**, quick **Kamera** & **Navigasi** buttons, speed warning threshold, Universal Media Controller, and 6-tile **Quick Hub**.
-- **Minimalist Mode**: Distraction-free driving layout with large digital speed readout, transparent **Suzuki Ertiga 2024 (White)** `.png` visual with soft ground shadow, tap-to-open active media player, **Buka Spotify / Pemutar** quick-launch button when idle, and live **Spotify / MediaController queue list**.
+- **Minimalist Mode**: Distraction-free driving layout with large digital speed readout, clean shadow-free transparent **Suzuki Ertiga 2024 (White)** `.png`, tap-to-open active media player, **Buka Spotify / Pemutar** quick-launch button when idle, and live **Spotify / MediaController queue list**.
 - **Swiss Bento Mode (RHD)**: Color-blocked automotive bento layout designed for right-hand-drive ergonomics — **5 selectable palettes** (`Classic Swiss`, `Braun`, `Night Amber`, `Suzuki Pearl`, `Pastel Nordic`) tuned for Night & Day modes, `Waktu Jalan` rest timer, rain-aware `Cuaca`, `Trip A/B`, `Suzuki Ertiga 2024` oil/STNK card, live **Swiss Analog Clock**, 2×2 right-side shortcuts, expanded **Spotify** queue card, and expanded real **OSM Heading-Up** navigation view when Maps/Waze is active.
 - **Status Header Bar**: Date-only beside the **Suzuki Ertiga** emblem badge (no duplicate clock), compact **Wi-Fi / Bluetooth** connectivity pill, **Weather Summary Pill** (Open-Meteo current weather + tap for 3h rain/wind/humidity dialog), **Realtime RAM Usage** (`RAM XX%`, tap for memory detail + **Bersihkan Background**), **Simpan Lokasi Parkir** (`P`), **Dim** (opens Night Dim toggle + system brightness slider + **Mode Jam / Screensaver Malam**), clickable GPS status indicator, and mode switcher. All header controls meet `≥ 44dp` touch targets.
 
@@ -55,6 +60,10 @@ Runs as a standard Android 12 Home app without requiring root, system signatures
 - **Dynamic Status & Navigation Bar**: System status bar background and icon appearance (`isAppearanceLightStatusBars`) automatically follow the active Dark/Light theme.
 - 5 accent color presets: `Electric Cyan`, `EV Emerald`, `Sport Amber`, `Crimson Red`, and `Pure White`.
 - Bundled **Plus Jakarta Sans** (`Regular`, `Medium`, `SemiBold`, `Bold`) with tabular numerals (`tnum`).
+
+### 7. In-App OTA Auto-Check & Update (GitHub Releases)
+- Checks `panjiprasetyoputro/TS10S_Launcher` `releases/latest` automatically (max 1×/24h, toggleable in **Settings → Sistem & Backup**) with zero extra dependencies.
+- Displays a subtle indicator dot on **Atur** (Quick Dock) and **Sistem & Backup** tab when an update is available, downloads the `.apk` with live progress, verifies **SHA-256**, and launches Android's in-place installer via `FileProvider` so all Trip A/B and maintenance offset data stays intact.
 
 ---
 
@@ -95,7 +104,7 @@ flowchart TB
 
 ### Project Structure
 ```text
-├── CHANGELOG.md                               # Release history (v1.0.0 – v1.4.1)
+├── CHANGELOG.md                               # Release history (v1.0.0 – v1.4.2)
 ├── DESIGN.md                                  # Design direction, dials (ENERGY/RHYTHM/MOTION), color & radii specs
 ├── anti-slop/audit-001-2026-12-06.md          # UI accessibility & quality audit report
 ├── app/src/main/
@@ -103,7 +112,8 @@ flowchart TB
 │   ├── res/
 │   │   ├── drawable/ic_suzuki_emblem.xml      # Official Suzuki "S" vector emblem
 │   │   ├── drawable-nodpi/ertiga_2024_white.png # Transparent white 2024 Suzuki Ertiga visual
-│   │   └── font/plus_jakarta_sans_*.ttf       # Bundled Plus Jakarta Sans font family
+│   │   ├── font/plus_jakarta_sans_*.ttf       # Bundled Plus Jakarta Sans font family
+│   │   └── xml/update_file_paths.xml          # FileProvider cache path for OTA APK installs
 │   └── java/com/panji/headunitlauncher/
 │       ├── MainActivity.kt                    # Immersive window, theme-synced status bar, navigation shell
 │       ├── HeadunitLauncherApp.kt             # App-level dependency container
@@ -115,12 +125,13 @@ flowchart TB
 │       │   ├── telemetry/GpsTelemetryRepository.kt
 │       │   ├── theme/McuIlluminationRepository.kt
 │       │   ├── topway/{TopwayAppRegistry,TopwaySlot}.kt
+│       │   ├── update/AppUpdateRepository.kt
 │       │   └── weather/WeatherRepository.kt
 │       ├── media/HeadunitNotificationListenerService.kt
 │       └── ui/
 │           ├── HeadunitViewModel.kt
 │           ├── components/QuickDock.kt
-│           ├── dashboard/{DashboardScreen,DashboardQuickTools,LiveMiniMapBackdrop}.kt
+│           ├── dashboard/{DashboardScreen,DashboardQuickTools,LiveMiniMapBackdrop,SwissBentoDashboard}.kt
 │           ├── drawer/AppDrawerScreen.kt
 │           ├── settings/SettingsScreen.kt
 │           └── theme/{LiquidGlass,Theme}.kt
@@ -148,7 +159,7 @@ flowchart TB
 ```
 
 ### 2. Build Debug / Release APK
-Prebuilt signed Release APK is available at [`releases/Topway_Mini_Launcher-v1.4.1.apk`](releases/Topway_Mini_Launcher-v1.4.1.apk) (or via [GitHub Releases](https://github.com/panjiprasetyoputro/TS10S_Launcher/releases/tag/v1.4.1) / GitHub Actions).
+Prebuilt signed Release APK is available at [`releases/Topway_Mini_Launcher-v1.4.2.apk`](releases/Topway_Mini_Launcher-v1.4.2.apk) (or via [GitHub Releases](https://github.com/panjiprasetyoputro/TS10S_Launcher/releases/tag/v1.4.2) / GitHub Actions).
 
 ```bash
 ./gradlew assembleRelease
@@ -158,7 +169,7 @@ Prebuilt signed Release APK is available at [`releases/Topway_Mini_Launcher-v1.4
 ### 3. Install to Topway TS10S via ADB
 For Wireless ADB, `--no-streaming` is recommended for reliability:
 ```bash
-adb install --no-streaming -r -g releases/Topway_Mini_Launcher-v1.4.1.apk
+adb install --no-streaming -r -g releases/Topway_Mini_Launcher-v1.4.2.apk
 ```
 
 ### 4. Post-Install Setup on Head Unit

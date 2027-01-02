@@ -34,6 +34,9 @@ import com.panji.headunitlauncher.data.topway.CandidateTarget
 import com.panji.headunitlauncher.data.topway.ResolvedTopwaySlot
 import com.panji.headunitlauncher.data.topway.TopwayAppRegistry
 import com.panji.headunitlauncher.data.topway.TopwaySlot
+import com.panji.headunitlauncher.data.update.AppUpdateRepository
+import com.panji.headunitlauncher.data.update.UpdateStatus
+import com.panji.headunitlauncher.data.update.UpdateUiState
 import com.panji.headunitlauncher.data.weather.WeatherRepository
 import com.panji.headunitlauncher.data.weather.WeatherState
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +48,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -70,6 +74,7 @@ data class HeadunitUiState(
     val iconRevision: Int = 0,
     val isLoadingApps: Boolean = true,
     val topwaySlots: Map<TopwaySlot, ResolvedTopwaySlot> = emptyMap(),
+    val update: UpdateUiState = UpdateUiState(),
 )
 
 class HeadunitViewModel(
@@ -81,6 +86,7 @@ class HeadunitViewModel(
     private val topwayAppRegistry: TopwayAppRegistry,
     private val mcuIlluminationRepository: McuIlluminationRepository,
     private val weatherRepository: WeatherRepository,
+    private val appUpdateRepository: AppUpdateRepository,
 ) : ViewModel() {
 
     private val _toastEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -92,6 +98,7 @@ class HeadunitViewModel(
     private val _isNightDimmed = MutableStateFlow(false)
     private val _brightnessSyncTick = MutableStateFlow(0)
     private var hasAutoResumedThisSession = false
+    private var hasAutoCheckedUpdateThisSession = false
 
     private val resolvedTopwaySlots: StateFlow<Map<TopwaySlot, ResolvedTopwaySlot>> = combine(
         preferencesRepository.preferencesFlow.map { it.topwayOverrides }.distinctUntilChanged(),
@@ -120,6 +127,7 @@ class HeadunitViewModel(
         installedAppsRepository.isLoading,
         resolvedTopwaySlots,
         DriverNotificationRepository.latestBanner,
+        appUpdateRepository.state,
     ) { values ->
         val prefs = values[0] as LauncherPreferences
         val telemetry = values[1] as TelemetryState
@@ -137,6 +145,7 @@ class HeadunitViewModel(
         @Suppress("UNCHECKED_CAST")
         val resolvedSlots = values[11] as Map<TopwaySlot, ResolvedTopwaySlot>
         val driverBanner = values[12] as DriverBannerNotification?
+        val updateState = values[13] as UpdateUiState
         HeadunitUiState(
             preferences = prefs,
             telemetry = telemetry,
@@ -151,6 +160,7 @@ class HeadunitViewModel(
             iconRevision = iconRev,
             isLoadingApps = isLoadingApps,
             topwaySlots = resolvedSlots,
+            update = updateState,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -231,9 +241,20 @@ class HeadunitViewModel(
         mcuIlluminationRepository.start()
         weatherRepository.start()
         installedAppsRepository.registerPackageWatcher()
+        appUpdateRepository.cleanupOldApks()
+        appUpdateRepository.refreshInstallPermissionState()
         _brightnessSyncTick.value++
         viewModelScope.launch {
             installedAppsRepository.loadApps()
+        }
+        if (!hasAutoCheckedUpdateThisSession) {
+            hasAutoCheckedUpdateThisSession = true
+            viewModelScope.launch {
+                delay(4_000L)
+                if (preferencesRepository.preferencesFlow.first().autoCheckUpdates) {
+                    appUpdateRepository.checkForUpdates(manual = false)
+                }
+            }
         }
         if (!hasAutoResumedThisSession) {
             hasAutoResumedThisSession = true
@@ -487,6 +508,59 @@ class HeadunitViewModel(
         viewModelScope.launch { preferencesRepository.setAutoResumeMedia(enabled) }
     }
 
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setAutoCheckUpdates(enabled) }
+    }
+
+    fun checkForUpdates(manual: Boolean = true) {
+        viewModelScope.launch {
+            val status = appUpdateRepository.checkForUpdates(manual = manual)
+            if (manual) {
+                when (status) {
+                    is UpdateStatus.UpToDate ->
+                        _toastEvents.tryEmit("Sudah menggunakan versi terbaru (v${appUpdateRepository.state.value.currentVersion}).")
+                    is UpdateStatus.Available ->
+                        _toastEvents.tryEmit("Pembaruan ${status.release.tagName} tersedia!")
+                    is UpdateStatus.ReadyToInstall ->
+                        _toastEvents.tryEmit("Update ${status.release.tagName} siap dipasang.")
+                    is UpdateStatus.Error ->
+                        _toastEvents.tryEmit(status.message)
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    fun downloadUpdate() {
+        val status = appUpdateRepository.state.value.status
+        val release = when (status) {
+            is UpdateStatus.Available -> status.release
+            is UpdateStatus.Error -> status.release
+            else -> return
+        } ?: return
+        viewModelScope.launch {
+            val result = appUpdateRepository.downloadUpdate(release)
+            when (result) {
+                is UpdateStatus.ReadyToInstall -> {
+                    if (result.needsInstallPermission) {
+                        _toastEvents.tryEmit("Aktifkan izin \"Izinkan dari sumber ini\" sekali untuk memasang update.")
+                    }
+                    appUpdateRepository.triggerInstall(result.apkFile, result.release)
+                }
+                is UpdateStatus.Error -> _toastEvents.tryEmit(result.message)
+                else -> Unit
+            }
+        }
+    }
+
+    fun installUpdate() {
+        val status = appUpdateRepository.state.value.status as? UpdateStatus.ReadyToInstall ?: return
+        if (status.needsInstallPermission) {
+            _toastEvents.tryEmit("Aktifkan izin \"Izinkan dari sumber ini\" lalu kembali untuk memasang.")
+        }
+        appUpdateRepository.triggerInstall(status.apkFile, status.release)
+    }
+
     fun setMcuBrightnessSync(enabled: Boolean) {
         viewModelScope.launch { preferencesRepository.setMcuBrightnessSync(enabled) }
     }
@@ -514,6 +588,7 @@ class HeadunitViewModel(
                 topwayAppRegistry = app.topwayAppRegistry,
                 mcuIlluminationRepository = app.mcuIlluminationRepository,
                 weatherRepository = app.weatherRepository,
+                appUpdateRepository = app.appUpdateRepository,
             ) as T
         }
     }

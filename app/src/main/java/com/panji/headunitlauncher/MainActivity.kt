@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
                         topwaySlots = uiState.topwaySlots,
                         pinnedApps = pinnedApps,
                         iconRevision = uiState.iconRevision,
+                        hasUpdateAvailable = uiState.update.hasUpdateAvailable,
                         onNavigate = { target ->
                             if (target == LauncherDestination.SETTINGS) {
                                 settingsInitialCategory = SettingsCategory.APPEARANCE
@@ -202,6 +203,10 @@ class MainActivity : ComponentActivity() {
                                 onSetNotifFocusMode = viewModel::setNotifFocusMode,
                                 onToggleNotifAllowedPackage = viewModel::toggleNotifAllowedPackage,
                                 onSetAutoResumeMedia = viewModel::setAutoResumeMedia,
+                                onSetAutoCheckUpdates = viewModel::setAutoCheckUpdates,
+                                onCheckForUpdates = { viewModel.checkForUpdates(manual = true) },
+                                onDownloadUpdate = viewModel::downloadUpdate,
+                                onInstallUpdate = viewModel::installUpdate,
                                 onSetMcuBrightnessSync = viewModel::setMcuBrightnessSync,
                                 onSetDayBrightness = viewModel::setDayBrightness,
                                 onSetNightBrightness = viewModel::setNightBrightness,
